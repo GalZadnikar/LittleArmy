@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d48187365d4bbe49a9dd863ed2b6176, type: 3}
+  m_Name: Medic
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.SoldierClass
+  id: medic
+  displayName: Medic
+  color: {r: 0.34509805, g: 0.8784314, b: 0.47843137, a: 1}
+  trait: SMG. Teammates inside the green ring get 50 health per second, the medic
+    a third of that. 10% less health.
+  weapon: {fileID: 11400000, guid: 4b30183eadb61064fb645e428d97edc4, type: 2}
+  look: 1
+  stats:
+  - stat: 6
+    value: 50
+  - stat: 0
+    value: -0.1
+  - stat: 1
+    value: 0.04
+  tree:
+  - a:
+      name: Wide aura
+      effect: +50% heal radius
+      mods:
+      - stat: 7
+        value: 0.5
+    b:
+      name: Strong medicine
+      effect: +50% healing
+      mods:
+      - stat: 6
+        value: 25
+  - a:
+      name: Combat stims
+      effect: +12% move speed
+      mods:
+      - stat: 1
+        value: 0.12
+    b:
+      name: Flak vest
+      effect: +25% health
+      mods:
+      - stat: 0
+        value: 0.25
+  - a:
+      name: Second wind
+      effect: +80 health/s out of combat
+      mods:
+      - stat: 8
+        value: 80
+    b:
+      name: Combat medic
+      effect: +20% bullet damage
+      mods:
+      - stat: 2
+        value: 0.2

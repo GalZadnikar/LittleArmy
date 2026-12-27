@@ -1,0 +1,41 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Carvable_Orange
+  m_Shader: {fileID: 4800000, guid: 117153fb450f521418e1b4d1ec6c614a, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _MortarWidth: 0.035
+    m_Colors:
+    - _BrickSize: {r: 0.8, g: 0.3, b: 0, a: 0}
+    - _CutColor: {r: 0.47843137, g: 0.2901961, b: 0.16470589, a: 1}
+    - _CutColor2: {r: 0.3882353, g: 0.22745098, b: 0.1254902, a: 1}
+    - _EdgeColor: {r: 0.29999998, g: 0.28999996, b: 0.31999996, a: 0.8}
+    - _MortarColor: {r: 0.65882355, g: 0.33333334, b: 0.10980392, a: 1}
+    - _ScorchColor: {r: 0.089999996, g: 0.079999976, b: 0.079999976, a: 0.8}
+    - _ShadowTint: {r: 0.54999995, g: 0.6, b: 0.75, a: 1}
+    - _SideColor: {r: 0.9411765, g: 0.5411765, b: 0.23529412, a: 1}
+    - _SideColor2: {r: 0.8784314, g: 0.45490196, b: 0.15686275, a: 1}
+    - _TopColor: {r: 0.9647059, g: 0.65882355, b: 0.3764706, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

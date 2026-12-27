@@ -1,0 +1,67 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d48187365d4bbe49a9dd863ed2b6176, type: 3}
+  m_Name: Heavy
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.SoldierClass
+  id: heavy
+  displayName: Heavy
+  color: {r: 0.9411765, g: 0.3764706, b: 0.30588236, a: 1}
+  trait: Machine gun, 40% more health, 10% slower. Big guns do not slow him down
+    and hits push him half as far.
+  weapon: {fileID: 11400000, guid: fef95cbec2612c247a49600518dddd84, type: 2}
+  look: 4
+  stats:
+  - stat: 0
+    value: 0.4
+  - stat: 1
+    value: -0.1
+  - stat: 17
+    value: 1
+  - stat: 16
+    value: -0.5
+  tree:
+  - a:
+      name: Plating
+      effect: +20% health
+      mods:
+      - stat: 0
+        value: 0.2
+    b:
+      name: Servo legs
+      effect: +10% move speed
+      mods:
+      - stat: 1
+        value: 0.1
+  - a:
+      name: Belt feed
+      effect: +1 ammo bar
+      mods:
+      - stat: 5
+        value: 1
+    b:
+      name: Hot barrel
+      effect: +15% bullet damage
+      mods:
+      - stat: 2
+        value: 0.15
+  - a:
+      name: Regenerator
+      effect: +60 health/s out of combat
+      mods:
+      - stat: 8
+        value: 60
+    b:
+      name: Loader
+      effect: reload 30% faster
+      mods:
+      - stat: 4
+        value: 0.3

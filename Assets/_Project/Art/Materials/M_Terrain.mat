@@ -1,0 +1,44 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!21 &2100000
+Material:
+  serializedVersion: 8
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_Name: M_Terrain
+  m_Shader: {fileID: 4800000, guid: ffef475e86b1a5847af3d2b735ccb9e0, type: 3}
+  m_Parent: {fileID: 0}
+  m_ModifiedSerializedProperties: 0
+  m_ValidKeywords: []
+  m_InvalidKeywords: []
+  m_LightmapFlags: 4
+  m_EnableInstancingVariants: 0
+  m_DoubleSidedGI: 0
+  m_CustomRenderQueue: -1
+  stringTagMap: {}
+  disabledShaderPasses: []
+  m_LockedProperties: 
+  m_SavedProperties:
+    serializedVersion: 3
+    m_TexEnvs: []
+    m_Ints: []
+    m_Floats:
+    - _BedrockY: -1.5
+    - _GridSize: 1
+    - _GridWidth: 0.6
+    - _StrataScale: 9
+    m_Colors:
+    - _BedrockColor: {r: 0.24999997, g: 0.23999995, b: 0.26999995, a: 1}
+    - _DirtColor: {r: 0.72, g: 0.4699999, b: 0.26999995, a: 1}
+    - _DirtDeepColor: {r: 0.39999998, g: 0.24999997, b: 0.15999997, a: 1}
+    - _EdgeColor: {r: 0.29999998, g: 0.18999997, b: 0.11999995, a: 0.85}
+    - _GridColor: {r: 0.54999995, g: 0.58, b: 0.58, a: 0.6}
+    - _RockColor: {r: 0.41999996, g: 0.45, b: 0.5, a: 1}
+    - _ScorchColor: {r: 0.09999997, g: 0.079999976, b: 0.06999998, a: 0.75}
+    - _ShadowTint: {r: 0.54999995, g: 0.6, b: 0.75, a: 1}
+    - _TopColor: {r: 0.8, g: 0.82, b: 0.8, a: 1}
+    - _TopColor2: {r: 0.75, g: 0.77, b: 0.76, a: 1}
+  m_BuildTextureStacks: []
+  m_AllowLocking: 1

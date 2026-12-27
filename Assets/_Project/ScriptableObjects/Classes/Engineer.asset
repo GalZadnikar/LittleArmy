@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d48187365d4bbe49a9dd863ed2b6176, type: 3}
+  m_Name: Engineer
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.SoldierClass
+  id: engineer
+  displayName: Engineer
+  color: {r: 0.9490196, g: 0.64705884, b: 0.22745098, a: 1}
+  trait: Shotgun. Carries dynamite in every mode, digs 40% more out of ground and
+    walls, and repairs the vehicle he drives.
+  weapon: {fileID: 11400000, guid: 0f0477596e620234aaeebe37bd3dad29, type: 2}
+  look: 2
+  stats:
+  - stat: 11
+    value: 1
+  - stat: 9
+    value: 0.4
+  - stat: 13
+    value: 40
+  tree:
+  - a:
+      name: Bigger charges
+      effect: +35% digging
+      mods:
+      - stat: 9
+        value: 0.35
+    b:
+      name: Short fuse
+      effect: bomb charges 50% faster
+      mods:
+      - stat: 10
+        value: 0.5
+  - a:
+      name: Mechanic
+      effect: +80 vehicle repair/s
+      mods:
+      - stat: 13
+        value: 80
+    b:
+      name: Blast suit
+      effect: +20% health
+      mods:
+      - stat: 0
+        value: 0.2
+  - a:
+      name: Demolition man
+      effect: +30% explosion damage
+      mods:
+      - stat: 3
+        value: 0.3
+    b:
+      name: Tunnel rat
+      effect: +10% move speed
+      mods:
+      - stat: 1
+        value: 0.1

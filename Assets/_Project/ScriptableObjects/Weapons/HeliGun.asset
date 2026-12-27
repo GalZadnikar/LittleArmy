@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cca50330712b68a4eac3dcf698318c07, type: 3}
+  m_Name: HeliGun
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.WeaponDefinition
+  displayName: Nose Gun
+  tier: 3
+  tierColor: {r: 0.49803922, g: 0.8156863, b: 1, a: 1}
+  kind: 0
+  handModel: 
+  animSet: 0
+  pickupModel: {fileID: 0}
+  icon: {fileID: 0}
+  heavy: 0
+  consumable: 0
+  damage: 26
+  pellets: 1
+  burstCount: 8
+  burstInterval: 0.055
+  spreadDeg: 4.5
+  evenSpread: 0
+  projectileSpeed: 60
+  speedJitter: 0
+  projectileRadius: 0.14
+  range: 8.5
+  cooldown: 0.2
+  projectilePrefab: {fileID: 3271798051944921065, guid: a685c35cb4aabef4d8ba6be30ea7a60a, type: 3}
+  falloffStart: 1
+  falloffEnd: 1
+  critChance: 0
+  critMul: 1.7
+  automatic: 1
+  aimTurnSpeed: 220
+  homing: 0
+  ammoMax: 4
+  reloadTime: 1
+  reserveShots: 0
+  magazineSize: 0
+  magazineInterval: 0.1
+  magazineReload: 1.4
+  runSpreadDeg: 12
+  hitVfx: 46
+  knockback: 0.8
+  chipRadius: 0.55
+  chipDepth: 0.14
+  structureDamageMul: 1.3
+  pierce: 0
+  pierceDamageMul: 1
+  explosive: 0
+  explosion:
+    radius: 3
+    damage: 600
+    edgeDamage: 0.35
+    force: 9
+    carveRadius: 2.4
+    carveDepth: 1
+    vfx: 10
+    vfxScale: 1
+    sfx: 8
+    shake: 0.5
+    hitStop: 0.03
+    flash: 8
+  lobHeight: 4
+  lobMinTime: 0.45
+  lobMaxTime: 1
+  lobScatter: 1.2
+  fuseTime: 0
+  directDamage: 0
+  bounce: 0.44
+  muzzleVfx: 1
+  muzzleScale: 1.3
+  muzzleExtraVfx: 0
+  muzzleExtraScale: 1
+  impactScale: 1.3
+  impactExtraVfx: 0
+  impactExtraScale: 1
+  hitStop: 0
+  hitShake: 0.02
+  casingVfx: 28
+  backBlastVfx: 0
+  muzzleLight: 3
+  fireSfx: 3
+  firePitch: 1.08
+  fireVolume: 1
+  cameraKick: 0.03
+  cameraShake: 0.035
+  recoil: 0
+  moveSpeedMul: 1
+  aimWidth: 0.8

@@ -1,0 +1,65 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 9d48187365d4bbe49a9dd863ed2b6176, type: 3}
+  m_Name: Sniper
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.SoldierClass
+  id: sniper
+  displayName: Sniper
+  color: {r: 0.654902, g: 0.54509807, b: 0.98039216, a: 1}
+  trait: Long rifle that goes through two fighters. Sees 40% farther in fog; shooting
+    from grass gives him away for half as long. 25% less health.
+  weapon: {fileID: 11400000, guid: 2fbd8dd6bfe7e8f48bacc185342478b9, type: 2}
+  look: 3
+  stats:
+  - stat: 0
+    value: -0.25
+  - stat: 12
+    value: 0.4
+  - stat: 14
+    value: -0.5
+  tree:
+  - a:
+      name: Heavy rounds
+      effect: +25% bullet damage
+      mods:
+      - stat: 2
+        value: 0.25
+    b:
+      name: Fast bolt
+      effect: reload 35% faster
+      mods:
+      - stat: 4
+        value: 0.35
+  - a:
+      name: Ghillie suit
+      effect: shooting from grass barely reveals
+      mods:
+      - stat: 14
+        value: -0.35
+    b:
+      name: Spotter scope
+      effect: +40% view in fog
+      mods:
+      - stat: 12
+        value: 0.4
+  - a:
+      name: Armor piercing
+      effect: bullets pass 2 more fighters
+      mods:
+      - stat: 15
+        value: 2
+    b:
+      name: Light kit
+      effect: +12% move speed
+      mods:
+      - stat: 1
+        value: 0.12

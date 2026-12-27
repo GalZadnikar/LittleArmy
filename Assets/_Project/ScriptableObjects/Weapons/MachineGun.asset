@@ -1,0 +1,98 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: cca50330712b68a4eac3dcf698318c07, type: 3}
+  m_Name: MachineGun
+  m_EditorClassIdentifier: Assembly-CSharp::DawnOfPlay.LittleSoilders.WeaponDefinition
+  displayName: Machine Gun
+  tier: 2
+  tierColor: {r: 0.3019608, g: 0.70980394, b: 1, a: 1}
+  kind: 0
+  handModel: w_m249
+  animSet: 0
+  pickupModel: {fileID: 2340759530482784665, guid: 657a4c7375913604a9979349a866e344, type: 3}
+  icon: {fileID: 21300000, guid: 1a53f6ed921f2af4bb3e6163828af01e, type: 3}
+  heavy: 0
+  consumable: 0
+  damage: 44
+  pellets: 1
+  burstCount: 9
+  burstInterval: 0.07
+  spreadDeg: 6
+  evenSpread: 0
+  projectileSpeed: 30
+  speedJitter: 0
+  projectileRadius: 0.15
+  range: 9.5
+  cooldown: 0.25
+  projectilePrefab: {fileID: 8214870658800734411, guid: ab76a199537e7bb43bb4f2ddbbb7ff4a, type: 3}
+  falloffStart: 0.7
+  falloffEnd: 0.8
+  critChance: 0.06
+  critMul: 1.8
+  automatic: 1
+  aimTurnSpeed: 320
+  homing: 45
+  ammoMax: 3
+  reloadTime: 1.7
+  reserveShots: 14
+  magazineSize: 30
+  magazineInterval: 0.085
+  magazineReload: 2.2
+  runSpreadDeg: 26
+  hitVfx: 46
+  knockback: 1.1
+  chipRadius: 0.55
+  chipDepth: 0.15
+  structureDamageMul: 1.5
+  pierce: 0
+  pierceDamageMul: 1
+  explosive: 0
+  explosion:
+    radius: 3
+    damage: 600
+    edgeDamage: 0.35
+    force: 9
+    carveRadius: 2.4
+    carveDepth: 1
+    vfx: 10
+    vfxScale: 1
+    sfx: 8
+    shake: 0.5
+    hitStop: 0.03
+    flash: 8
+  lobHeight: 4
+  lobMinTime: 0.45
+  lobMaxTime: 1
+  lobScatter: 1.2
+  fuseTime: 0
+  directDamage: 0
+  bounce: 0.44
+  muzzleVfx: 1
+  muzzleScale: 0.95
+  muzzleExtraVfx: 0
+  muzzleExtraScale: 1
+  impactScale: 0.75
+  impactExtraVfx: 0
+  impactExtraScale: 1
+  hitStop: 0
+  hitShake: 0.03
+  casingVfx: 28
+  backBlastVfx: 0
+  muzzleLight: 2.4
+  fireSfx: 3
+  firePitch: 1
+  fireVolume: 1
+  cameraKick: 0.07
+  cameraShake: 0.05
+  recoil: 0.14
+  moveSpeedMul: 0.86
+  aimWidth: 0.75
