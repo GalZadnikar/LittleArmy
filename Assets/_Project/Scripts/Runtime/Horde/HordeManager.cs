@@ -720,7 +720,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
             UpdateFlow(flowLayerA, targetA, tune.radius * 1.6f, flowDirty);
             if (split) UpdateFlow(flowLayerB, targetB, tune.radius * 1.6f, flowDirty);
             flowDirty = false;
-            houseShape = house != null ? house.Shape(lp) : default(HouseShape); // HOUSE DEMO
+            houseShape = house != null ? house.Shape(lp, wish, count, PackRadius(count), dt) : default(HouseShape); // HOUSE DEMO
 
             JobHandle hash = new BuildHashJob
             {
@@ -996,6 +996,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
             if (!steering) anchor = math.lerp(anchor, core, 1f - Mathf.Exp(-settings.groupRecenter * dt));
 
             float leash = PackRadius(count) * settings.groupLeash + 2f;
+            if (house != null) leash += house.LeashBonus; // HOUSE DEMO: long enough to pull the horde off the house
             float2 fromCore = anchor - core;
             float away = math.length(fromCore);
             if (away > leash) anchor = core + fromCore / away * leash;

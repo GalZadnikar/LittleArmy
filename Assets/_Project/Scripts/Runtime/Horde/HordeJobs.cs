@@ -458,15 +458,17 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 }
                 chaseTimer[i] = timer;
 
-                // HOUSE DEMO: near a house under attack, most go for a place on the roof, the rest hammer at the walls
-                if (house.attack != 0 && (timer <= 0f || height > 0.05f) && house.Outside(p) < house.reach)
+                // HOUSE DEMO: the horde throws itself at the house. Everybody picks a place on the roof and a new one every other
+                // second, so the mass keeps seething. When it is called off they let go one after the other, not all at once.
+                bool onIt = house.attack != 0 || house.released < HordeMath.Hash(seed[i] + 5) * 0.6f;
+                if (onIt && house.standing != 0 && (timer <= 0f || height > 0.05f) && house.Outside(p) < house.reach)
                 {
-                    climber = HordeMath.Hash(seed[i] + 77) < 0.62f;
-                    float2 spot = house.centre;
-                    if (climber) spot += (float2(HordeMath.Hash(seed[i] + 201), HordeMath.Hash(seed[i] + 409)) * 2f - 1f) * house.half * 0.88f;
+                    climber = HordeMath.Hash(seed[i] + 77) < house.climbers;
+                    uint turn = (uint)(time / (1.3f + 1.3f * HordeMath.Hash(seed[i] + 31)) + HordeMath.Hash(seed[i] + 19) * 8f);
+                    float2 spot = house.centre + (float2(HordeMath.Hash2((uint)seed[i] + 201u, turn), HordeMath.Hash2((uint)seed[i] + 409u, turn)) * 2f - 1f) * house.half * 0.94f;
                     float2 go = spot - p;
                     float left = length(go);
-                    wish = go / max(left, 0.01f) * (t.zombieSpeed * speedMul[i] * (height > 0.5f ? 0.45f : 0.8f) * saturate(left / 0.8f));
+                    wish = go / max(left, 0.01f) * (t.zombieSpeed * speedMul[i] * (height > house.wall - 0.3f ? 0.6f : house.rush) * saturate(left / 0.5f));
                     settled = 0f;
                 }
                 accel = t.zombieAccel;
@@ -493,7 +495,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
                         float2 d = p - posIn[j];
                         float d2 = lengthsq(d);
                         if (d2 >= softReach * softReach) continue;
-                        if (house.present != 0 && abs(heightIn[j] - height) > 0.8f) continue; // HOUSE DEMO: one above the other
+                        if (house.present != 0 && abs(heightIn[j] - height) > 0.55f) continue; // HOUSE DEMO: one above the other
                         float dl = sqrt(d2);
                         float2 n;
                         if (dl > 0.0001f) n = d / dl;
@@ -533,23 +535,30 @@ namespace DawnOfPlay.LittleSoilders.Horde
             if (house.present != 0)
             {
                 float outside = house.Outside(pn);
-                if (house.standing != 0 && outside < 1f)
+                if (house.standing != 0 && outside < house.ramp + 0.6f)
                 {
-                    atHouse = true;
+                    atHouse = outside < 1f;
                     float skin = t.radius * 0.8f;
-                    if (outside < 0.05f && height > house.wall - 0.2f)
+                    if (outside < 0.05f && height > house.wall - 0.3f)
                     {
                         float roof = house.RoofAt(pn);
-                        height += clamp(roof - height, -7f * dt, 5f * dt);
+                        height += clamp(roof - height, -12f * dt, 5f * dt);
                     }
-                    else if (outside < skin + 0.12f)
+                    else
                     {
-                        if (climber) height = min(height + (2.2f + 1.6f * HordeMath.Hash(seed[i] + 13)) * dt, house.wall + 0.1f);
-                        else height = max(0f, height - 8f * dt);
+                        float climb = (2.6f + 2.2f * HordeMath.Hash(seed[i] + 13)) * house.rush * dt;
+                        bool touching = outside < skin + 0.12f;
+                        if (climber && touching) height = min(height + climb, house.wall + 0.1f);
+                        else
+                        {
+                            // the heap: in front of the wall they climb over each other, in layers, higher the closer they get
+                            float heap = 0f;
+                            if (climber && outside < house.ramp) heap = min(floor(HordeMath.Hash(seed[i] + 57) * 5f) * 0.72f, house.wall * house.pile * (1f - outside / house.ramp));
+                            height = height < heap ? min(height + climb * 1.5f, heap) : max(heap, height - 8f * dt);
+                        }
                         // not high enough yet: stay outside, against the wall
-                        if (outside < skin && height < house.wall - 0.1f) pn = house.PushOut(pn, skin);
+                        if (outside < skin && height < house.wall - 0.15f) pn = house.PushOut(pn, skin);
                     }
-                    else height = max(0f, height - 8f * dt);
                 }
                 else height = max(0f, height - 8f * dt);
             }
@@ -636,6 +645,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
         public float wall;
         public float rise;
         public float reach;
+        /// <summary>Share of the zombies that climb; the rest hammer at the walls.</summary>
+        public float climbers;
+        /// <summary>How high the heap in front of the walls is, 0..1 of the wall, and how far out it starts, in metres.</summary>
+        public float pile;
+        public float ramp;
+        /// <summary>Speed of the assault, 1 = normal.</summary>
+        public float rush;
+        /// <summary>Seconds since the attack was called off.</summary>
+        public float released;
 
         /// <summary>Metres outside the walls, negative inside.</summary>
         public float Outside(float2 p)
@@ -832,6 +850,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
             float bob = abs(s) * 0.09f * move;
             float roll = s * (0.035f + 0.14f * move);
             float lean = 0.06f + 0.2f * saturate(speed / zombieSpeed);
+            if (up > 0.1f) lean += 0.55f * max(0f, sin(ph * 0.63f)); // HOUSE DEMO: hammering with both arms
             float size = i == leaderIndex ? 0f : SizeOf(seed[i]); // the leader is a real object, drawn by HordeManager
 
             Unity.Mathematics.quaternion q = mul(Unity.Mathematics.quaternion.RotateY(heading[i]), mul(Unity.Mathematics.quaternion.RotateX(lean), Unity.Mathematics.quaternion.RotateZ(roll)));

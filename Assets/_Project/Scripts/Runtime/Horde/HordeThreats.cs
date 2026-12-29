@@ -371,6 +371,11 @@ namespace DawnOfPlay.LittleSoilders.Horde
             AddPuff(Smoke, at, new Vector3(random.NextFloat(-1f, 1f), 1f, random.NextFloat(-1f, 1f)), size, life);
         }
 
+        public void AddDust(Vector3 at, Vector3 vel, float size, float life)
+        {
+            AddPuff(Smoke, at, vel, size, life);
+        }
+
         void StepEffects(float dt)
         {
             for (int i = puffCount - 1; i >= 0; i--)
