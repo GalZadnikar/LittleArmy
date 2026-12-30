@@ -1,6 +1,6 @@
 Shader "LittleSoilders/HordeCrowd"
 {
-    // The whole crowd: zombies, people, cars, puffs, blob shadows. Light is worked out per vertex, so a pixel costs almost nothing
+    // The whole crowd: zombies, people, cars, buildings, puffs, blob shadows. Light is worked out per vertex, so a pixel costs almost nothing
     // on a phone. The vertex colour picks the material colour: red = base, green = skin, blue = dark.
     Properties
     {
@@ -8,6 +8,7 @@ Shader "LittleSoilders/HordeCrowd"
         _SkinColor ("Skin", Color) = (1,1,1,1)
         _DarkColor ("Dark", Color) = (0.1,0.1,0.1,1)
         _Glow ("Own light", Range(0,1)) = 0
+        _Fade ("See-through, only with _FADE_ON", Range(0,1)) = 0
     }
     SubShader
     {
@@ -20,7 +21,18 @@ Shader "LittleSoilders/HordeCrowd"
             half4 _SkinColor;
             half4 _DarkColor;
             half _Glow;
+            half _Fade;
         CBUFFER_END
+
+        // see-through without blending: leaves out more and more pixels in a fixed 4 x 4 pattern
+        void Dither(float4 pixel)
+        {
+            #if defined(_FADE_ON)
+            const float4x4 pattern = float4x4(1, 9, 3, 11, 13, 5, 15, 7, 4, 12, 2, 10, 16, 8, 14, 6) / 17.0;
+            uint2 c = uint2(pixel.xy) & 3;
+            clip(pattern[c.y][c.x] - _Fade);
+            #endif
+        }
         ENDHLSL
 
         Pass
@@ -32,6 +44,7 @@ Shader "LittleSoilders/HordeCrowd"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local_fragment _ _FADE_ON
             #pragma instancing_options assumeuniformscaling
             #include "Packages/com.unity.render-pipelines.universal/ShaderLibrary/Lighting.hlsl"
 
@@ -57,7 +70,11 @@ Shader "LittleSoilders/HordeCrowd"
                 return o;
             }
 
-            half4 frag(Varyings i) : SV_Target { return half4(i.color, 1); }
+            half4 frag(Varyings i) : SV_Target
+            {
+                Dither(i.positionCS);
+                return half4(i.color, 1);
+            }
             ENDHLSL
         }
 
@@ -102,6 +119,7 @@ Shader "LittleSoilders/HordeCrowd"
             #pragma vertex vert
             #pragma fragment frag
             #pragma multi_compile_instancing
+            #pragma multi_compile_local_fragment _ _FADE_ON
             #pragma instancing_options assumeuniformscaling
             struct Attributes { float4 positionOS : POSITION; UNITY_VERTEX_INPUT_INSTANCE_ID };
             float4 vert(Attributes v) : SV_POSITION
@@ -109,7 +127,11 @@ Shader "LittleSoilders/HordeCrowd"
                 UNITY_SETUP_INSTANCE_ID(v);
                 return TransformObjectToHClip(v.positionOS.xyz);
             }
-            half4 frag() : SV_Target { return 0; }
+            half4 frag(float4 positionCS : SV_POSITION) : SV_Target
+            {
+                Dither(positionCS);
+                return 0;
+            }
             ENDHLSL
         }
     }

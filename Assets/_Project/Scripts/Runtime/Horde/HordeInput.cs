@@ -1,15 +1,18 @@
 using System.Collections.Generic;
+using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Controls;
+using UnityEngine.SceneManagement;
 
 namespace DawnOfPlay.LittleSoilders.Horde
 {
     /// <summary>
     /// One-thumb steering for the horde. Press anywhere and drag: the stick appears under the thumb. The on-screen buttons
-    /// (split, +100, -100, demo) are checked first. Keyboard for the editor: WASD or arrows, Space = split / rally,
-    /// = and - add or remove 100 zombies, P = demo walk along the path, M = switch between leader and group control,
-    /// T = next test area, R = refill, H = real shadows.
+    /// (split, +100, demo ...) are checked first. Keyboard for the editor: WASD or arrows, Space = split / rally,
+    /// = and - add or remove zombies, P = demo walk (in a stage: it plays by itself), M = switch between leader and group
+    /// control, T = next test area, R = refill (in a stage: play again), H = real shadows. Debug: E = all enemies off / on,
+    /// 1 = police, 2 = army, 3 = cars. 4 = houses in pieces or whole.
     /// </summary>
     [DefaultExecutionOrder(-100)]
     public class HordeInput : MonoBehaviour
@@ -23,6 +26,8 @@ namespace DawnOfPlay.LittleSoilders.Horde
         [Tooltip("The leader walks through the children of this object, in order, when the demo is on. A child with 'Split' in its name splits the horde on arrival, 'Rally' calls it back.")]
         public Transform demoPath;
         public bool demo;
+        [Tooltip("Stages only: plays by itself when the demo is on.")]
+        public HordeBot bot;
 
         /// <summary>-1..1, x = right, y = up on the screen.</summary>
         public Vector2 Move { get; private set; }
@@ -105,8 +110,13 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 if (keyboard.pKey.wasPressedThisFrame) Press(HordeButton.Demo);
                 if (keyboard.mKey.wasPressedThisFrame) Press(HordeButton.Mode);
                 if (keyboard.tKey.wasPressedThisFrame) Press(HordeButton.Area);
-                if (keyboard.rKey.wasPressedThisFrame) Press(HordeButton.Refill);
+                if (keyboard.rKey.wasPressedThisFrame) Press(horde != null && horde.stage != null ? HordeButton.Restart : HordeButton.Refill);
                 if (keyboard.hKey.wasPressedThisFrame) Press(HordeButton.Shadows);
+                if (keyboard.eKey.wasPressedThisFrame) Press(HordeButton.Enemies);
+                if (keyboard.digit1Key.wasPressedThisFrame) Press(HordeButton.Police);
+                if (keyboard.digit2Key.wasPressedThisFrame) Press(HordeButton.Army);
+                if (keyboard.digit3Key.wasPressedThisFrame) Press(HordeButton.Cars);
+                if (keyboard.digit4Key.wasPressedThisFrame) Press(HordeButton.Houses);
             }
 
             Vector2 player = keys.sqrMagnitude > 0.01f ? keys : stick;
@@ -120,13 +130,22 @@ namespace DawnOfPlay.LittleSoilders.Horde
             switch (button)
             {
                 case HordeButton.Split: horde.ToggleSplit(); break;
-                case HordeButton.More: horde.AddZombies(100); break;
+                case HordeButton.More: horde.AddZombies(horde.MoreStep); break;
+                case HordeButton.Detail: horde.ToggleDetail(); break;
+                case HordeButton.Houses: if (horde.buildings != null) horde.buildings.ToggleHouses(); break;
+                case HordeButton.Extra: hud.PressExtra(); break;
                 case HordeButton.Fewer: horde.AddZombies(-100); break;
                 case HordeButton.Demo: demo = !demo; break;
                 case HordeButton.Mode: horde.ToggleControl(); break;
                 case HordeButton.Area: horde.NextArea(); break;
                 case HordeButton.Refill: horde.refill = !horde.refill; break;
                 case HordeButton.Shadows: horde.ToggleShadows(); break;
+                case HordeButton.Restart: if (horde.stage != null) horde.stage.Restart(); break;
+                case HordeButton.Enemies: horde.withPolice = horde.withArmy = horde.withCars = !horde.WithEnemies; break;
+                case HordeButton.Police: horde.withPolice = !horde.withPolice; break;
+                case HordeButton.Army: horde.withArmy = !horde.withArmy; break;
+                case HordeButton.Cars: horde.withCars = !horde.withCars; break;
+                case HordeButton.Scene: SceneManager.LoadScene((SceneManager.GetActiveScene().buildIndex + 1) % SceneManager.sceneCountInBuildSettings); break;
             }
         }
 
@@ -162,25 +181,45 @@ namespace DawnOfPlay.LittleSoilders.Horde
 
         Vector2 DemoMove()
         {
-            if (demoPath == null || demoPath.childCount == 0 || horde == null) return Vector2.zero;
+            if (horde == null) return Vector2.zero;
+            if (bot != null && horde.stage != null) return ToStick(bot.Steer(Time.deltaTime));
+            if (demoPath == null || demoPath.childCount == 0) return Vector2.zero;
             demoIndex %= demoPath.childCount;
             Transform point = demoPath.GetChild(demoIndex);
             Vector3 to = point.position - horde.LeaderPosition;
             to.y = 0f;
             if (to.magnitude < 1.6f)
             {
-                if (point.name.Contains("House") && horde.house != null && horde.house.Standing) return Vector2.zero; // HOUSE DEMO: stay until it falls
+                HordeBuildings.Site site = point.name.Contains("House") ? BuildingAt(point.position) : null;
+                if (site != null) return ToStick((site.middle - horde.LeaderPosition).normalized); // push into it until it falls
                 if (point.name.Contains("Split")) horde.SetSplit(true);
                 if (point.name.Contains("Rally")) horde.SetSplit(false);
                 demoIndex = (demoIndex + 1) % demoPath.childCount;
                 return Vector2.zero;
             }
-            // world direction back to stick space (the manager turns the stick by the camera's yaw)
-            Vector3 dir = to.normalized;
+            return ToStick(to.normalized);
+        }
+
+        /// <summary>The standing building next to this place.</summary>
+        HordeBuildings.Site BuildingAt(Vector3 place)
+        {
+            if (horde.buildings == null) return null;
+            foreach (HordeBuildings.Site s in horde.buildings.Sites) if (s.Standing && s.Outside(new float2(place.x, place.z)) < 5f) return s;
+            return null;
+        }
+
+        Vector2 ToStick(float2 world)
+        {
+            return ToStick(new Vector3(world.x, 0f, world.y));
+        }
+
+        /// <summary>A direction in the world back to the stick; the manager turns the stick by the camera's yaw.</summary>
+        Vector2 ToStick(Vector3 world)
+        {
             float yaw = horde.cameraTransform != null ? horde.cameraTransform.eulerAngles.y * Mathf.Deg2Rad : 0f;
             Vector2 right = new Vector2(Mathf.Cos(yaw), -Mathf.Sin(yaw));
             Vector2 forward = new Vector2(Mathf.Sin(yaw), Mathf.Cos(yaw));
-            Vector2 flat = new Vector2(dir.x, dir.z);
+            Vector2 flat = new Vector2(world.x, world.z);
             return new Vector2(Vector2.Dot(flat, right), Vector2.Dot(flat, forward));
         }
     }

@@ -1,13 +1,18 @@
+using System;
+using System.Collections.Generic;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UI;
 
 namespace DawnOfPlay.LittleSoilders.Horde
 {
-    public enum HordeButton { None, Split, More, Fewer, Demo, Mode, Area, Refill, Shadows }
+    public enum HordeButton { None, Split, More, Fewer, Demo, Mode, Area, Refill, Shadows, Restart, Scene, Enemies, Police, Army, Cars, Detail, Houses, Extra }
 
     /// <summary>
-    /// Bare prototype HUD, built in code: zombie count and frame cost, the stick, a big SPLIT / RALLY button and three small
-    /// test buttons. Nothing here takes raycasts; <see cref="HordeInput"/> asks which button sits under a press.
+    /// Bare prototype HUD, built in code. In the test areas: zombie count, frame cost and the test buttons. In a stage: the size
+    /// of the horde, the task with its bar, the alert with the police and army marks, and the screen at the end. In both: a row of
+    /// switches to play without police, without army or without cars.
+    /// Nothing here takes raycasts; <see cref="HordeInput"/> asks which button sits under a press.
     /// </summary>
     public class HordeHud : MonoBehaviour
     {
@@ -15,74 +20,195 @@ namespace DawnOfPlay.LittleSoilders.Horde
         public HordeInput input;
 
         Canvas canvas;
+        RectTransform safe;
         Text info;
         RectTransform stickBase, stickKnob;
-        RectTransform splitButton, moreButton, fewerButton, demoButton, modeButton, areaButton, refillButton, shadowButton;
-        Image splitImage, demoImage, refillImage, shadowImage;
-        Text splitLabel, modeLabel, areaLabel;
+        RectTransform splitButton, moreButton, fewerButton, demoButton, modeButton, areaButton, refillButton, shadowButton, restartButton, sceneButton, enemyButton, policeButton, armyButton, carButton, detailButton, housesButton;
+        Image splitImage, demoImage, refillImage, shadowImage, enemyImage, policeImage, armyImage, carImage;
+        Text splitLabel, modeLabel, areaLabel, moreLabel, detailLabel, housesLabel;
         readonly FrameTiming[] timing = new FrameTiming[1];
         float worst, shownWorst, cpu, gpu;
-        Sprite disc;
         float fps = 60f;
         float refresh;
+
+        // stage
+        Text count, task, taskPart, policeText, armyText, endTitle, endText;
+        RectTransform taskFill, alertFill, endPanel, zombieIcon;
+        Image taskImage, alertImage;
+        int shownCount = -1;
+        float grow;
 
         static readonly Color Green = new Color(0.33f, 0.95f, 0.42f, 0.9f);
         static readonly Color Orange = new Color(1f, 0.62f, 0.2f, 0.95f);
         static readonly Color Dark = new Color(0.05f, 0.07f, 0.1f, 0.6f);
+        static readonly Color On = new Color(0.2f, 0.55f, 0.3f, 0.85f);
 
-        void Awake()
+        /// <summary>A button for something that lives in a script of its own.</summary>
+        class Extra
         {
-            disc = MakeDisc();
-            GameObject go = new GameObject("Horde HUD", typeof(Canvas), typeof(CanvasScaler));
-            go.transform.SetParent(transform, false);
-            canvas = go.GetComponent<Canvas>();
-            canvas.renderMode = RenderMode.ScreenSpaceOverlay;
-            CanvasScaler scaler = go.GetComponent<CanvasScaler>();
-            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
-            scaler.referenceResolution = new Vector2(1920f, 1080f);
-            scaler.matchWidthOrHeight = 1f;
+            public string label;
+            public Func<bool> on;
+            public Action press;
+            public RectTransform rect;
+            public Image image;
+        }
 
-            info = MakeText("Info", canvas.transform, 34, TextAnchor.UpperLeft);
-            Place(info.rectTransform, new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(900f, 140f));
+        readonly List<Extra> extras = new List<Extra>();
+        Extra touched;
+        int extraRow;
 
-            stickBase = MakeImage("Stick", canvas.transform, new Color(1f, 1f, 1f, 0.16f)).rectTransform;
-            stickKnob = MakeImage("Knob", canvas.transform, new Color(1f, 1f, 1f, 0.55f)).rectTransform;
+        bool InStage { get { return horde != null && horde.stage != null; } }
+
+        void Start()
+        {
+            canvas = HordeUi.Screen("Horde HUD", transform, 0);
+            safe = HordeUi.Safe(canvas);
+
+            stickBase = HordeUi.Picture("Stick", canvas.transform, HordeUi.Disc, new Color(1f, 1f, 1f, 0.16f)).rectTransform;
+            stickKnob = HordeUi.Picture("Knob", canvas.transform, HordeUi.Disc, new Color(1f, 1f, 1f, 0.55f)).rectTransform;
             stickBase.gameObject.SetActive(false);
             stickKnob.gameObject.SetActive(false);
 
-            splitImage = MakeImage("Split", canvas.transform, Green);
+            splitImage = HordeUi.Picture("Split", safe, HordeUi.Disc, Green);
             splitButton = splitImage.rectTransform;
-            Place(splitButton, new Vector2(1f, 0f), new Vector2(-190f, 190f), new Vector2(230f, 230f));
-            splitLabel = MakeText("Label", splitButton, 40, TextAnchor.MiddleCenter);
-            Stretch(splitLabel.rectTransform);
+            HordeUi.Place(splitButton, new Vector2(1f, 0f), Vector2.one * 0.5f, new Vector2(-190f, 190f), new Vector2(230f, 230f));
+            splitLabel = HordeUi.Words("Label", splitButton, 40, TextAnchor.MiddleCenter, false);
+            HordeUi.Stretch(splitLabel.rectTransform);
             splitLabel.color = new Color(0.03f, 0.1f, 0.05f);
 
-            moreButton = MakeSmall("+100", new Vector2(-70f, -60f), out _);
-            fewerButton = MakeSmall("-100", new Vector2(-220f, -60f), out _);
-            demoButton = MakeSmall("DEMO", new Vector2(-370f, -60f), out demoImage);
-            modeButton = MakeSmall("LEADER", new Vector2(-520f, -60f), out _);
-            modeLabel = modeButton.GetComponentInChildren<Text>();
-            areaButton = MakeSmall("AREA", new Vector2(-70f, -150f), out _);
-            areaLabel = areaButton.GetComponentInChildren<Text>();
-            refillButton = MakeSmall("REFILL", new Vector2(-220f, -150f), out refillImage);
-            shadowButton = MakeSmall("SHADOWS", new Vector2(-370f, -150f), out shadowImage);
+            if (InStage) MakeStage();
+            else MakeLab();
+            // debug: green = they come, dark = switched off
+            int row = InStage ? 1 : 2;
+            enemyButton = MakeSmall("ENEMIES", 0, row, out enemyImage);
+            policeButton = MakeSmall("POLICE", 1, row, out policeImage);
+            armyButton = MakeSmall("ARMY", 2, row, out armyImage);
+            carButton = MakeSmall("CARS", 3, row, out carImage);
+            // on a phone: from the stage to the test areas and back
+            Image unused;
+            detailButton = MakeSmall("MODEL", 0, row + 1, out unused);
+            detailLabel = detailButton.GetComponentInChildren<Text>();
+            housesButton = MakeSmall("HOUSES", 1, row + 1, out unused);
+            housesLabel = housesButton.GetComponentInChildren<Text>();
+            extraRow = row + 1;
+            moreLabel = moreButton.GetComponentInChildren<Text>();
+            if (!Application.isEditor && SceneManager.sceneCountInBuildSettings > 1) sceneButton = MakeSmall(InStage ? "TEST\nAREAS" : "STAGE", 3, InStage ? 0 : 1, out unused);
         }
 
-        RectTransform MakeSmall(string label, Vector2 offset, out Image image)
+        /// <summary>One more button, next to HOUSES. Green while it is on.</summary>
+        public void AddSwitch(string label, Func<bool> on, Action press)
         {
-            image = MakeImage(label, canvas.transform, Dark);
-            image.sprite = null;
+            extras.Add(new Extra { label = label, on = on, press = press });
+        }
+
+        /// <summary>The one that <see cref="ButtonAt"/> has just found.</summary>
+        public void PressExtra()
+        {
+            if (touched != null) touched.press();
+        }
+
+        // ------------------------------------------------------------------ test areas
+
+        void MakeLab()
+        {
+            Image unused;
+            info = HordeUi.Words("Info", safe, 34, TextAnchor.UpperLeft, false);
+            HordeUi.Place(info.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(40f, -30f), new Vector2(900f, 140f));
+            moreButton = MakeSmall("+100", 0, 0, out unused);
+            fewerButton = MakeSmall("-100", 1, 0, out unused);
+            demoButton = MakeSmall("DEMO", 2, 0, out demoImage);
+            modeButton = MakeSmall("LEADER", 3, 0, out unused);
+            modeLabel = modeButton.GetComponentInChildren<Text>();
+            areaButton = MakeSmall("AREA", 0, 1, out unused);
+            areaLabel = areaButton.GetComponentInChildren<Text>();
+            refillButton = MakeSmall("REFILL", 1, 1, out refillImage);
+            shadowButton = MakeSmall("SHADOWS", 2, 1, out shadowImage);
+        }
+
+        RectTransform MakeSmall(string label, int column, int row, out Image image)
+        {
+            image = HordeUi.Picture(label, safe, null, Dark);
             RectTransform rect = image.rectTransform;
-            Place(rect, new Vector2(1f, 1f), offset + new Vector2(-30f, 0f), new Vector2(136f, 76f));
-            Text text = MakeText("Label", rect, 25, TextAnchor.MiddleCenter);
-            Stretch(text.rectTransform);
+            HordeUi.Place(rect, Vector2.one, new Vector2(1f, 1f), new Vector2(-30f - column * 150f, -30f - row * 90f), new Vector2(136f, 76f));
+            Text text = HordeUi.Words("Label", rect, 23, TextAnchor.MiddleCenter, false);
+            HordeUi.Stretch(text.rectTransform);
             text.text = label;
             return rect;
         }
 
+        // ------------------------------------------------------------------ stage
+
+        void MakeStage()
+        {
+            Image unused;
+            restartButton = MakeSmall("RESTART", 0, 0, out unused);
+            demoButton = MakeSmall("AUTO", 1, 0, out demoImage);
+            moreButton = MakeSmall("+50", 2, 0, out unused);
+
+            // the horde
+            Image back = HordeUi.Picture("Horde", safe, HordeUi.Rounded, new Color(0.05f, 0.06f, 0.09f, 0.7f));
+            HordeUi.Place(back.rectTransform, new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(30f, -28f), new Vector2(300f, 112f));
+            zombieIcon = HordeUi.Picture("Zombie", back.transform, HordeUi.Zombie, Color.white).rectTransform;
+            HordeUi.Place(zombieIcon, new Vector2(0f, 0.5f), Vector2.one * 0.5f, new Vector2(62f, 0f), new Vector2(86f, 86f));
+            count = HordeUi.Words("Count", back.transform, 76, TextAnchor.MiddleLeft, false);
+            HordeUi.Place(count.rectTransform, new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(122f, 0f), new Vector2(10f, 10f));
+            info = HordeUi.Words("Info", safe, 22, TextAnchor.LowerLeft, true);
+            info.color = new Color(1f, 1f, 1f, 0.55f);
+            HordeUi.Place(info.rectTransform, Vector2.zero, Vector2.zero, new Vector2(30f, 20f), new Vector2(10f, 10f));
+
+            // the task
+            const float Wide = 620f;
+            task = HordeUi.Words("Task", safe, 36, TextAnchor.MiddleCenter, true);
+            HordeUi.Place(task.rectTransform, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), new Vector2(0f, -42f), new Vector2(10f, 10f));
+            task.text = horde.stage.task;
+            taskFill = MakeBar("Task Bar", new Vector2(0f, -88f), new Vector2(Wide, 42f), out taskImage);
+            taskPart = HordeUi.Words("Part", taskFill.parent, 30, TextAnchor.MiddleCenter, true);
+            HordeUi.Stretch(taskPart.rectTransform);
+
+            // the alert
+            alertFill = MakeBar("Alert Bar", new Vector2(0f, -128f), new Vector2(Wide, 20f), out alertImage);
+            policeText = MakeMark("POLICE", HordeSigns.Blue, horde.stage.policeAt / horde.stage.armyAt * 0.86f);
+            armyText = MakeMark("ARMY", HordeSigns.Sand, 0.86f);
+
+            // the end
+            endPanel = HordeUi.Picture("End", canvas.transform, null, new Color(0.02f, 0.03f, 0.05f, 0.72f)).rectTransform;
+            HordeUi.Stretch(endPanel);
+            endTitle = HordeUi.Words("Title", endPanel, 150, TextAnchor.MiddleCenter, true);
+            HordeUi.Place(endTitle.rectTransform, new Vector2(0.5f, 0.68f), Vector2.one * 0.5f, Vector2.zero, new Vector2(10f, 10f));
+            endText = HordeUi.Words("Text", endPanel, 46, TextAnchor.MiddleCenter, true);
+            endText.lineSpacing = 1.25f;
+            HordeUi.Place(endText.rectTransform, new Vector2(0.5f, 0.36f), Vector2.one * 0.5f, Vector2.zero, new Vector2(10f, 10f));
+            endPanel.gameObject.SetActive(false);
+        }
+
+        RectTransform MakeBar(string barName, Vector2 at, Vector2 size, out Image fillImage)
+        {
+            RectTransform back = HordeUi.Picture(barName, safe, HordeUi.Rounded, new Color(0.05f, 0.06f, 0.09f, 0.8f)).rectTransform;
+            HordeUi.Place(back, new Vector2(0.5f, 1f), new Vector2(0.5f, 0.5f), at, size);
+            fillImage = HordeUi.Picture("Fill", back, HordeUi.Rounded, Orange);
+            fillImage.pixelsPerUnitMultiplier = size.y < 30f ? 2.2f : 1.3f;
+            RectTransform fill = fillImage.rectTransform;
+            HordeUi.Stretch(fill, 4f);
+            return fill;
+        }
+
+        Text MakeMark(string label, Color color, float part)
+        {
+            RectTransform mark = HordeUi.Picture(label, alertFill.parent, null, color).rectTransform;
+            HordeUi.Place(mark, new Vector2(part, 0.5f), Vector2.one * 0.5f, Vector2.zero, new Vector2(5f, 30f));
+            Text text = HordeUi.Words("Name", mark, 24, TextAnchor.MiddleCenter, true);
+            HordeUi.Place(text.rectTransform, new Vector2(0.5f, 0f), new Vector2(0.5f, 1f), new Vector2(0f, -14f), new Vector2(10f, 10f));
+            text.text = label;
+            return text;
+        }
+
+        /// <summary>Is the end screen up for long enough to be tapped away?</summary>
+        public bool AtEnd { get { return InStage && !horde.stage.Playing && horde.stage.EndedFor > 1.6f; } }
+
         /// <summary>Which button is under this screen point.</summary>
         public HordeButton ButtonAt(Vector2 screen)
         {
+            if (AtEnd) return HordeButton.Restart;
             if (Inside(splitButton, screen)) return HordeButton.Split;
             if (Inside(moreButton, screen)) return HordeButton.More;
             if (Inside(fewerButton, screen)) return HordeButton.Fewer;
@@ -91,17 +217,31 @@ namespace DawnOfPlay.LittleSoilders.Horde
             if (Inside(areaButton, screen)) return HordeButton.Area;
             if (Inside(refillButton, screen)) return HordeButton.Refill;
             if (Inside(shadowButton, screen)) return HordeButton.Shadows;
+            if (Inside(restartButton, screen)) return HordeButton.Restart;
+            if (Inside(sceneButton, screen)) return HordeButton.Scene;
+            if (Inside(enemyButton, screen)) return HordeButton.Enemies;
+            if (Inside(policeButton, screen)) return HordeButton.Police;
+            if (Inside(armyButton, screen)) return HordeButton.Army;
+            if (Inside(carButton, screen)) return HordeButton.Cars;
+            if (Inside(detailButton, screen)) return HordeButton.Detail;
+            if (Inside(housesButton, screen)) return HordeButton.Houses;
+            foreach (Extra e in extras)
+            {
+                if (!Inside(e.rect, screen)) continue;
+                touched = e;
+                return HordeButton.Extra;
+            }
             return HordeButton.None;
         }
 
         static bool Inside(RectTransform rect, Vector2 screen)
         {
-            return rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, screen, null);
+            return rect != null && RectTransformUtility.RectangleContainsScreenPoint(rect, screen, null, Vector4.one * -7f); // no dead gaps between them
         }
 
         void LateUpdate()
         {
-            if (horde == null) return;
+            if (horde == null || canvas == null) return;
             fps = Mathf.Lerp(fps, 1f / Mathf.Max(Time.unscaledDeltaTime, 0.0001f), 0.05f);
             refresh -= Time.unscaledDeltaTime;
             worst = Mathf.Max(worst, Time.unscaledDeltaTime * 1000f);
@@ -114,20 +254,34 @@ namespace DawnOfPlay.LittleSoilders.Horde
             if (refresh <= 0f)
             {
                 refresh = 0.5f;
+                HordeUi.FitSafe(safe);
                 shownWorst = worst;
                 worst = 0f;
-                info.text = "ZOMBIES  " + horde.Count + "    CIVILIANS  " + horde.Civilians + "    LOST  " + horde.Lost + "\n" +
-                    Mathf.RoundToInt(fps) + " fps   slowest frame " + shownWorst.ToString("0") + " ms\nhorde " + horde.SimMilliseconds.ToString("0.0") + (horde.measureFullCost ? " ms (full)" : " ms") +
+                string cost = Mathf.RoundToInt(fps) + " fps   slowest frame " + shownWorst.ToString("0") + " ms" + (InStage ? "   " : "\n") + "horde " + horde.SimMilliseconds.ToString("0.0") + (horde.measureFullCost ? " ms (full)" : " ms") +
                     (cpu > 0.01f ? "   cpu " + cpu.ToString("0.0") : "") + (gpu > 0.01f ? "   gpu " + gpu.ToString("0.0") : "");
-                areaLabel.text = horde.AreaName;
+                info.text = InStage ? cost : "ZOMBIES  " + horde.Count + "    CIVILIANS  " + horde.Civilians + "    LOST  " + horde.Lost + "\n" + cost;
+                if (areaLabel != null) areaLabel.text = horde.AreaName;
+                moreLabel.text = "+" + horde.MoreStep;
+                detailLabel.text = "MODEL\n" + horde.detail.ToString().ToUpperInvariant();
+                if (horde.buildings != null) housesLabel.text = horde.buildings.whole ? "HOUSES\nWHOLE" : "HOUSES\nPIECES";
             }
 
             splitLabel.text = horde.Split ? "RALLY" : "SPLIT";
-            refillImage.color = horde.refill ? new Color(0.2f, 0.55f, 0.3f, 0.85f) : Dark;
-            shadowImage.color = horde.realShadows ? new Color(0.2f, 0.55f, 0.3f, 0.85f) : Dark;
-            modeLabel.text = horde.control == HordeControl.Leader ? "LEADER" : "GROUP";
             splitImage.color = horde.Split ? Orange : Green;
-            if (input != null) demoImage.color = input.demo ? new Color(0.2f, 0.55f, 0.3f, 0.85f) : Dark;
+            if (refillImage != null) refillImage.color = horde.refill ? On : Dark;
+            if (shadowImage != null) shadowImage.color = horde.realShadows ? On : Dark;
+            if (modeLabel != null) modeLabel.text = horde.control == HordeControl.Leader ? "LEADER" : "GROUP";
+            if (input != null) demoImage.color = input.demo ? On : Dark;
+            enemyImage.color = horde.WithEnemies ? On : Dark;
+            policeImage.color = horde.withPolice ? On : Dark;
+            armyImage.color = horde.withArmy ? On : Dark;
+            carImage.color = horde.withCars && horde.WithEnemies ? On : Dark;
+            for (int i = 0; i < extras.Count; i++)
+            {
+                if (extras[i].rect == null) extras[i].rect = MakeSmall(extras[i].label, 2 + i, extraRow, out extras[i].image);
+                extras[i].image.color = extras[i].on() ? On : Dark;
+            }
+            if (InStage) ShowStage();
 
             bool held = input != null && input.StickHeld;
             stickBase.gameObject.SetActive(held);
@@ -143,73 +297,41 @@ namespace DawnOfPlay.LittleSoilders.Horde
             }
         }
 
-        // ------------------------------------------------------------------ building blocks
-
-        Image MakeImage(string objectName, Transform parent, Color color)
+        void ShowStage()
         {
-            GameObject go = new GameObject(objectName, typeof(RectTransform), typeof(Image));
-            go.transform.SetParent(parent, false);
-            Image image = go.GetComponent<Image>();
-            image.sprite = disc;
-            image.color = color;
-            image.raycastTarget = false;
-            return image;
-        }
-
-        Text MakeText(string objectName, Transform parent, int size, TextAnchor anchor)
-        {
-            GameObject go = new GameObject(objectName, typeof(RectTransform), typeof(Text));
-            go.transform.SetParent(parent, false);
-            Text text = go.GetComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            text.fontSize = size;
-            text.fontStyle = FontStyle.Bold;
-            text.alignment = anchor;
-            text.color = Color.white;
-            text.raycastTarget = false;
-            text.horizontalOverflow = HorizontalWrapMode.Overflow;
-            text.verticalOverflow = VerticalWrapMode.Overflow;
-            return text;
-        }
-
-        static void Place(RectTransform rect, Vector2 anchor, Vector2 position, Vector2 size)
-        {
-            rect.anchorMin = anchor;
-            rect.anchorMax = anchor;
-            rect.pivot = anchor.x > 0.5f ? new Vector2(1f, anchor.y) : new Vector2(0f, anchor.y);
-            if (size.x == size.y) rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = size;
-            rect.anchoredPosition = position;
-        }
-
-        static void Stretch(RectTransform rect)
-        {
-            rect.anchorMin = Vector2.zero;
-            rect.anchorMax = Vector2.one;
-            rect.offsetMin = Vector2.zero;
-            rect.offsetMax = Vector2.zero;
-        }
-
-        static Sprite MakeDisc()
-        {
-            const int Size = 128;
-            Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
-            texture.name = "HordeDisc";
-            texture.wrapMode = TextureWrapMode.Clamp;
-            Color32[] pixels = new Color32[Size * Size];
-            float half = Size * 0.5f;
-            for (int y = 0; y < Size; y++)
+            HordeStage stage = horde.stage;
+            int now = horde.Count;
+            if (now != shownCount)
             {
-                for (int x = 0; x < Size; x++)
-                {
-                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), new Vector2(half, half));
-                    float a = Mathf.Clamp01(half - 1f - d);
-                    pixels[y * Size + x] = new Color(1f, 1f, 1f, a);
-                }
+                if (now > shownCount) grow = 1f;
+                shownCount = now;
+                count.text = now.ToString();
+                int need = stage.Goal != null ? stage.Goal.zombiesNeeded : 1;
+                bool enough = now >= need;
+                taskPart.text = enough ? "BIG ENOUGH! TAKE IT" : now + " / " + need;
+                taskFill.anchorMax = new Vector2(Mathf.Clamp(now / (float)need, 0.03f, 1f), 1f);
+                taskImage.color = enough ? Green : Orange;
             }
-            texture.SetPixels32(pixels);
-            texture.Apply();
-            return Sprite.Create(texture, new Rect(0f, 0f, Size, Size), new Vector2(0.5f, 0.5f), 100f);
+            grow = Mathf.MoveTowards(grow, 0f, Time.unscaledDeltaTime * 5f);
+            zombieIcon.localScale = Vector3.one * (1f + 0.16f * grow);
+
+            HordeUi.Show(alertFill.parent, horde.WithEnemies);
+            // the last piece of the bar is for "more than enough"
+            float alert = stage.Alert < stage.armyAt ? stage.Alert / stage.armyAt * 0.86f : 1f;
+            alertFill.anchorMax = new Vector2(Mathf.Clamp(alert, 0.02f, 1f), 1f);
+            alertImage.color = stage.Level == 0 ? new Color(0.75f, 0.75f, 0.8f, 0.9f) : (stage.Level == 1 ? HordeSigns.Blue : HordeSigns.Red);
+            policeText.color = stage.Level >= 1 ? HordeSigns.Blue : new Color(0.7f, 0.75f, 0.85f, 0.7f);
+            armyText.color = stage.Level >= 2 ? HordeSigns.Sand : new Color(0.85f, 0.8f, 0.7f, 0.7f);
+
+            bool end = !stage.Playing && stage.EndedFor > (stage.State == HordeStage.StageState.Won ? 1.4f : 0.7f);
+            if (end == endPanel.gameObject.activeSelf) return;
+            endPanel.gameObject.SetActive(end);
+            if (!end) return;
+            bool won = stage.State == HordeStage.StageState.Won;
+            endTitle.text = won ? "CITY OVERRUN" : "WIPED OUT";
+            endTitle.color = won ? HordeSigns.Green : HordeSigns.Red;
+            int seconds = Mathf.RoundToInt(stage.Seconds);
+            endText.text = "Time  " + seconds / 60 + ":" + (seconds % 60).ToString("00") + "\nBiggest horde  " + stage.Biggest + "\nPeople turned  " + horde.Infected + "\nZombies lost  " + horde.Lost + "   (guns " + horde.LostToGuns + ", explosions " + horde.LostToBlasts + ", cars " + horde.LostToCars + ")\nBuildings taken  " + stage.BuildingsTaken + "\n\nTAP TO PLAY AGAIN";
         }
     }
 }

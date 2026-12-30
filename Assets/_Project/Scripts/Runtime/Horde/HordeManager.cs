@@ -62,8 +62,14 @@ namespace DawnOfPlay.LittleSoilders.Horde
         public float chaseLeash = 7f;
 
         [Header("Group control (no leader)")]
-        [Tooltip("How far ahead of the middle of the horde the steering point may get, as a share of the pack radius. Small = the horde moves as one heavy body.")]
-        public float groupLeash = 0.6f;
+        [Tooltip("Inside the pack everybody copies this share of the speed of the stick. 1 = the horde is exactly as fast as the stick says.")]
+        [Range(0.5f, 1.05f)] public float groupFollow = 1f;
+        [Tooltip("Extra speed for zombies left far behind, for example by a wall. High = the horde is one group again soon after a narrow place.")]
+        public float groupCatchUp = 0.7f;
+        [Tooltip("How far ahead of the middle of the horde the steering point may get, as a share of the pack radius (and 4 m on top). It only gets ahead when walls hold up a part of the horde: the rest goes on at full speed and they stream after it.")]
+        public float groupLeash = 1.5f;
+        [Tooltip("The longer that leash is pulled out, the slower the point gets, down to this much less at its end. 0 = never slower, until the leash stops it.")]
+        [Range(0f, 1f)] public float groupWait = 0.6f;
         [Tooltip("With the stick released the steering point drifts back to the middle of the horde this fast, so the group stops where it stands.")]
         public float groupRecenter = 1.5f;
         [Tooltip("Steering into an obstacle: if there is open ground behind it within this many metres, the steering point goes straight through and the zombies flow around. Thicker obstacles stop it. 0 = always stop.")]
@@ -106,6 +112,9 @@ namespace DawnOfPlay.LittleSoilders.Horde
         }
     }
 
+    /// <summary>Which mesh the characters get. Boxes = the old stand-ins.</summary>
+    public enum HordeDetail { Auto, Full, Light, Tiny, Boxes }
+
     /// <summary>What the stick drives. Leader: one glowing zombie the horde follows. Group: the horde itself, no main unit.</summary>
     public enum HordeControl { Leader, Group }
 
@@ -145,6 +154,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
         [Range(0, 1000)] public int civilians = 120;
         [Tooltip("New civilians keep arriving far from the horde, so there is always someone to catch.")]
         public bool civilianRespawn = true;
+        [Tooltip("New ones appear at least this far from the horde, one every so many seconds.")]
+        public float civilianDistance = 24f;
+        public float civilianEvery = 0.4f;
+        [Tooltip("Where people like to stand together: the children of this object. Empty = they are spread evenly.")]
+        public Transform gatherings;
+        [Tooltip("Share of the people that is found there.")]
+        [Range(0f, 1f)] public float gathered = 0.7f;
+        [Tooltip("At the start nobody stands closer to the horde than this.")]
+        public float civilianStart = 14f;
         public float civilianWalkSpeed = 1.3f;
         [Tooltip("Running speed of a scared civilian. Keep it below the zombie speed or nobody is ever caught.")]
         public float civilianRunSpeed = 3.4f;
@@ -167,13 +185,51 @@ namespace DawnOfPlay.LittleSoilders.Horde
         [Tooltip("Real shadows draw the whole crowd a second time every frame. Off = a flat dark disc under everybody.")]
         public bool realShadows;
 
+        [Header("Characters (Tools > Zombie Horde > Bake Characters)")]
+        [Tooltip("Empty = the plain stand-ins.")]
+        public HordeActor zombie;
+        [Tooltip("What a bitten policeman and a bitten soldier turn into.")]
+        public HordeActor zombiePolice;
+        public HordeActor zombieArmy;
+        [Tooltip("The people on the street, mixed.")]
+        public HordeActor[] citizens;
+        public HordeActor policeman;
+        public HordeActor rifleman;
+        public HordeActor bazookaman;
+        [Tooltip("From this many zombies on everybody gets a mesh with half the triangles, and from the second number on one with a quarter. The camera is far away by then.")]
+        public int lightFrom = 250;
+        public int tinyFrom = 900;
+        [Tooltip("For measuring: Auto = as above, the others = always this one.")]
+        public HordeDetail detail;
+        [Tooltip("From this many zombies on everybody looks at his neighbours only every other frame, half of them in each. Saves a third of the work and cannot be seen in a mass.")]
+        public int thriftyFrom = 700;
+
         [Header("Test areas")]
         [Tooltip("The AREA button jumps through these. Each has a child 'Entry' and a child 'Path' for the demo walk.")]
         public Transform[] areas;
         [Tooltip("Fill the horde up again to its last chosen size, so a test keeps its load.")]
         public bool refill;
         public HordeThreats threats;
-        public HordeHouse house; // HOUSE DEMO
+        public HordeVehicles vehicles;
+        public HordeBuildings buildings;
+        public HordeEffects effects;
+        public HordeSigns signs;
+        public HordeStage stage;
+        [Tooltip("A horde that was wiped out comes back by itself. Off in a stage, where that is the end.")]
+        public bool comeBack = true;
+
+        [Header("Debug: switch enemies off to test the rest")]
+        public bool withPolice = true;
+        public bool withArmy = true;
+        [Tooltip("Off = no police cars and no trucks. In a stage policemen and soldiers then come on foot.")]
+        public bool withCars = true;
+
+        [Header("Police and army")]
+        [Tooltip("How many policemen and soldiers there can be at once.")]
+        public int maxSoldiers = 40;
+        public Color policeColor = new Color(0.16f, 0.36f, 0.85f);
+        public Color armyColor = new Color(0.36f, 0.46f, 0.22f);
+        public Color bazookaColor = new Color(0.72f, 0.2f, 0.14f);
 
         [Header("Input")]
         public HordeInput input;
@@ -184,26 +240,46 @@ namespace DawnOfPlay.LittleSoilders.Horde
         public Vector3 LeaderPosition { get; private set; }
         public Vector3 LeaderVelocity { get; private set; }
         public Vector3 Centroid { get; private set; }
+        /// <summary>Middle of those who are with the group. Whoever is stuck behind a wall or runs after somebody hardly counts.</summary>
+        public Vector3 Core { get; private set; }
         /// <summary>Radius around the centroid that holds most of the horde.</summary>
         public float Extent { get; private set; }
         public float SimMilliseconds { get; private set; }
         public int Civilians { get { return civCount; } }
-        /// <summary>Zombies killed since the start.</summary>
+        /// <summary>Zombies killed since the start, and by what.</summary>
         public int Lost { get; private set; }
+        public int LostToGuns { get; private set; }
+        public int LostToBlasts { get; private set; }
+        public int LostToCars { get; private set; }
         public int Area { get; private set; }
         public string AreaName { get { return areas != null && Area < areas.Length ? areas[Area].name : "MAP"; } }
         /// <summary>Goes up every time the horde is put somewhere else; the camera cuts instead of flying there.</summary>
         public int Jumps { get; private set; }
         /// <summary>Civilians turned into zombies since the start.</summary>
         public int Infected { get; private set; }
+        /// <summary>Goes up when the walk map changes, because a building fell or stands again.</summary>
+        public int MapVersion { get; private set; }
+        /// <summary>Places in the human arrays; many are empty (<see cref="Nobody"/>).</summary>
+        public int HumanSlots { get { return humanSlots; } }
+        /// <summary>For extras in a script of their own: called every frame just before the horde moves, the place for <see cref="AddHouse"/>.</summary>
+        public event System.Action Planning;
 
         HordeGrid grid;
         NativeArray<byte> blocked;
         NativeArray<float> distance;
-        NativeArray<byte> blockedOpen; // HOUSE DEMO: the same map with the house gone
-        NativeArray<float> distanceOpen;
-        bool houseSolid = true;
-        HouseShape houseShape;
+        NativeArray<byte> ground; // the fixed obstacles, without the buildings
+        // the map as it will be once the building that is falling right now is gone
+        NativeArray<byte> blockedNext;
+        NativeArray<float> distanceNext;
+        JobHandle mapJob;
+        bool mapReady;
+
+        /// <summary>What can be climbed this frame: buildings near the horde and cars that are stuck.</summary>
+        public const int MaxHouses = 12;
+        NativeArray<HouseShape> houses;
+        NativeArray<int> onHouse;
+        NativeArray<float> peak;
+        int houseCount;
 
         /// <summary>Path directions to one target. Worked out in the background over a few frames; the horde uses the last finished one.</summary>
         class FlowLayer
@@ -212,7 +288,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
             public NativeArray<byte> front, back;
             public JobHandle handle;
             public bool running;
-            public int cell = -1;
+            public int cell = -1, map = -1, turn;
             public float age;
         }
 
@@ -220,10 +296,12 @@ namespace DawnOfPlay.LittleSoilders.Horde
         readonly FlowLayer flowLayerB = new FlowLayer();
 
         NativeArray<float2> posA, posB, velA, velB, renderPos;
-        NativeArray<float> headA, headB, speedMul, phase, calm, chaseTimer, heightA, heightB;
+        NativeArray<float> headA, headB, speedMul, phase, calm, chaseTimer, heightA, heightB, stun, lift, room, pace, busy, lie, born;
+        NativeArray<float2> shove;
         NativeArray<int> seed, chaseTarget, slot, perVariant;
         NativeArray<byte> group, look, hit;
         NativeArray<Matrix4x4> matrices, blobs;
+        NativeArray<float4> acts, figureRows, figureSpans;
         NativeArray<float2> stats;
         int[] drawCounts;
         int blobCount;
@@ -264,8 +342,14 @@ namespace DawnOfPlay.LittleSoilders.Horde
         NativeArray<float> civHeadA, civHeadB;
         NativeArray<byte> civCaught, civKind;
         NativeArray<float3> civAim;
-        readonly Matrix4x4[][] humanMatrices = new Matrix4x4[3][];
-        readonly int[] humanDraw = new int[3];
+        NativeArray<float2> civHome;
+        NativeArray<byte> civHunts;
+        NativeArray<float> civFright;
+        NativeArray<HumanStats> humanStats;
+        /// <summary>0 = civilian, 1 = police, 2 = rifle, 3 = bazooka.</summary>
+        public const int HumanKinds = 4;
+        readonly Matrix4x4[][] humanMatrices = new Matrix4x4[HumanKinds][];
+        readonly int[] humanDraw = new int[HumanKinds];
         /// <summary>The first slots of the human arrays are for civilians, the soldiers have theirs behind them.</summary>
         public int CivilianSlots { get; private set; }
         int humanSlots;
@@ -284,9 +368,33 @@ namespace DawnOfPlay.LittleSoilders.Horde
         float simSmoothed;
 
         Mesh zombieMesh, blobMesh;
-        readonly Mesh[] humanMeshes = new Mesh[3];
-        readonly Material[] humanMaterials = new Material[3];
-        Material[] zombieMaterials;
+        readonly Mesh[] humanMeshes = new Mesh[HumanKinds];
+        readonly Material[] humanMaterials = new Material[HumanKinds];
+        int plainLooks;
+        float cheerAge = -1f, cheerFor;
+        float slowFor, slowTo = 1f, slowNow = 1f;
+        Material[] zombieMaterials, figureMaterials;
+        /// <summary>Everybody who looks the same, for one draw.</summary>
+        class Cast
+        {
+            public HordeActor actor;
+            public Material material;
+            public Matrix4x4[] matrices;
+            public Vector4[] rows;
+            public int count;
+        }
+        Cast[] casts; // the citizens, then policeman, rifle, bazooka
+        float2[] humanWas;
+        float[] humanPace, humanPhase;
+        Vector3[] humanAct;
+        Camera viewCamera;
+        readonly Plane[] view = new Plane[6];
+        static readonly int RowsId = Shader.PropertyToID("_Move");
+        const int InOneDraw = 500;
+        readonly Vector4[] rowBuffer = new Vector4[InOneDraw];
+        readonly List<MaterialPropertyBlock> blocks = new List<MaterialPropertyBlock>();
+        int blocksUsed, bodyStep;
+        MaterialPropertyBlock alphaBlock;
         Material alphaMaterial;
         MeshRenderer alphaBody;
         Bounds drawBounds;
@@ -298,21 +406,52 @@ namespace DawnOfPlay.LittleSoilders.Horde
         void Awake()
         {
             I = this;
+            if (effects != null) effects.Init(this);
+            if (buildings != null) buildings.Init(this);
             Bake();
             Allocate();
             BuildLook();
+            if (threats != null) threats.Init(this);
+            if (vehicles != null) vehicles.Init(this);
+            StartOver(startCount);
+            if (stage != null) stage.Init(this);
+        }
+
+        /// <summary>Everything back to the beginning: the horde, the people, the buildings. Never while the horde jobs run.</summary>
+        public void StartOver(int zombies)
+        {
+            frameHandle.Complete();
             Vector3 sp = spawnPoint != null ? spawnPoint.position : transform.position;
             anchor = new float2(sp.x, sp.z);
             core = anchor;
-            Spawn(startCount, anchor);
+            anchorVel = float2.zero;
+            passing = false;
+            split = false;
+            count = 0;
+            Lost = LostToGuns = LostToBlasts = LostToCars = 0;
+            Infected = 0;
+            shapeCount = 0;
+            shapesInJob = 0;
+            houseCount = 0;
+            pendingAdd = 0;
+            pendingArea = -1;
+            pendingSplitToggle = false;
+            cheerAge = -1f;
+            for (int i = 0; i < humanSlots; i++) civKind[i] = Nobody;
+            civCount = 0;
+            if (effects != null) effects.Clear();
+            if (buildings != null) buildings.RestoreAll();
+            Spawn(zombies, anchor);
             targetCount = count;
-            for (int i = 0; i < civilians; i++) AddCivilian(anchor, 14f);
-            if (threats != null) threats.Init(this);
-            if (house != null) house.Init(this); // HOUSE DEMO
+            for (int i = 0; i < civilians; i++) AddCivilian(anchor, civilianStart);
+            if (threats != null) threats.Clear();
+            if (vehicles != null) vehicles.Clear();
             ApplyControlLook();
             UseArea(0);
             StatsJob(posA, heightA).Run();
             ReadBack();
+            flowDirty = true;
+            Jumps++;
         }
 
         void OnDestroy()
@@ -321,7 +460,12 @@ namespace DawnOfPlay.LittleSoilders.Horde
             StopFlow(flowLayerA);
             StopFlow(flowLayerB);
             if (I == this) I = null;
-            Free(ref blocked); Free(ref distance); Free(ref blockedOpen); Free(ref distanceOpen);
+            mapJob.Complete();
+            if (slowNow < 1f) Time.timeScale = 1f;
+            Free(ref blocked); Free(ref distance); Free(ref ground); Free(ref blockedNext); Free(ref distanceNext);
+            Free(ref lift); Free(ref room); Free(ref pace); Free(ref busy); Free(ref lie); Free(ref born);
+            Free(ref houses); Free(ref onHouse); Free(ref peak); Free(ref stun); Free(ref shove);
+            Free(ref civHome); Free(ref civHunts); Free(ref civFright); Free(ref humanStats);
             Free(ref flowLayerA.cost); Free(ref flowLayerA.front); Free(ref flowLayerA.back);
             Free(ref flowLayerB.cost); Free(ref flowLayerB.front); Free(ref flowLayerB.back);
             Free(ref posA); Free(ref posB); Free(ref velA); Free(ref velB); Free(ref renderPos);
@@ -332,10 +476,13 @@ namespace DawnOfPlay.LittleSoilders.Horde
             Free(ref civPosA); Free(ref civPosB); Free(ref civHeadA); Free(ref civHeadB); Free(ref civCaught); Free(ref civKind); Free(ref civAim);
             Free(ref group); Free(ref matrices);
             Free(ref cellStart); Free(ref sorted); Free(ref agentCell);
+            Free(ref acts); Free(ref figureRows); Free(ref figureSpans);
+            if (figureMaterials != null) foreach (Material f in figureMaterials) if (f != null) Destroy(f);
+            if (casts != null) foreach (Cast c in casts) Destroy(c.material);
             if (zombieMesh != null) Destroy(zombieMesh);
             if (blobMesh != null) Destroy(blobMesh);
             if (alphaMaterial != null) Destroy(alphaMaterial);
-            for (int k = 0; k < 3; k++)
+            for (int k = 0; k < HumanKinds; k++)
             {
                 if (humanMeshes[k] != null) Destroy(humanMeshes[k]);
                 if (humanMaterials[k] != null) Destroy(humanMaterials[k]);
@@ -367,13 +514,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
             int n = w * h;
             blocked = new NativeArray<byte>(n, Allocator.Persistent);
             distance = new NativeArray<float>(n, Allocator.Persistent);
-            blockedOpen = new NativeArray<byte>(n, Allocator.Persistent);
-            distanceOpen = new NativeArray<float>(n, Allocator.Persistent);
+            ground = new NativeArray<byte>(n, Allocator.Persistent);
+            blockedNext = new NativeArray<byte>(n, Allocator.Persistent);
+            distanceNext = new NativeArray<float>(n, Allocator.Persistent);
             foreach (FlowLayer f in new[] { flowLayerA, flowLayerB })
             {
                 f.cost = new NativeArray<int>(n, Allocator.Persistent);
                 f.front = new NativeArray<byte>(n, Allocator.Persistent);
                 f.back = new NativeArray<byte>(n, Allocator.Persistent);
+                for (int i = 0; i < n; i++) f.front[i] = f.back[i] = 255; // no direction known
             }
 
             bool[] solid = new bool[n];
@@ -389,9 +538,57 @@ namespace DawnOfPlay.LittleSoilders.Horde
             {
                 foreach (Collider col in obstaclesRoot.GetComponentsInChildren<Collider>()) Rasterize(col, solid);
             }
-            MeasureDistance(solid, blockedOpen, distanceOpen);
-            if (house != null && house.footprint != null) Rasterize(house.footprint, solid); // HOUSE DEMO
-            MeasureDistance(solid, blocked, distance);
+            for (int i = 0; i < n; i++) ground[i] = (byte)(solid[i] ? 1 : 0);
+            RebuildMap();
+        }
+
+        /// <summary>
+        /// The walk map: the fixed obstacles and every building that still stands. Everybody waits for it, so it is only for the
+        /// start and for putting buildings up again. Only between frames, when no horde job runs.
+        /// </summary>
+        public void RebuildMap()
+        {
+            StopFlow(flowLayerA);
+            StopFlow(flowLayerB);
+            mapJob.Complete();
+            mapReady = false;
+            NativeArray<byte>.Copy(ground, blocked);
+            if (buildings != null) buildings.Stamp(grid, blocked);
+            new DistanceFieldJob { width = grid.width, height = grid.height, cell = navCell, blocked = blocked, distance = distance }.Run();
+            flowDirty = true;
+            MapVersion++;
+        }
+
+        /// <summary>
+        /// A building begins to fall: works out in the background what the map looks like without it, so that nobody has to
+        /// wait when it hits the ground. <see cref="CommitMap"/> puts it to use.
+        /// </summary>
+        public void PrepareMap(HordeBuildings.Site without)
+        {
+            // paths that were begun before the last change may still read these arrays
+            if (flowLayerA.running && flowLayerA.map != MapVersion) StopFlow(flowLayerA);
+            if (flowLayerB.running && flowLayerB.map != MapVersion) StopFlow(flowLayerB);
+            mapJob.Complete();
+            NativeArray<byte>.Copy(ground, blockedNext);
+            if (buildings != null) buildings.Stamp(grid, blockedNext, without);
+            mapJob = new DistanceFieldJob { width = grid.width, height = grid.height, cell = navCell, blocked = blockedNext, distance = distanceNext }.Schedule();
+            mapReady = true;
+        }
+
+        /// <summary>The prepared map takes over. The paths follow within a few frames, until then the old ones still lead the right way.</summary>
+        public void CommitMap()
+        {
+            if (!mapReady)
+            {
+                RebuildMap();
+                return;
+            }
+            mapReady = false;
+            mapJob.Complete();
+            Swap(ref blocked, ref blockedNext);
+            Swap(ref distance, ref distanceNext);
+            flowLayerA.cell = flowLayerB.cell = -1;
+            MapVersion++;
         }
 
         void Rasterize(Collider col, bool[] solid)
@@ -415,63 +612,11 @@ namespace DawnOfPlay.LittleSoilders.Horde
             }
         }
 
-        /// <summary>Distance to the nearest wall, negative inside one, so anything pushed into a wall knows the way out.</summary>
-        void MeasureDistance(bool[] solid, NativeArray<byte> toBlocked, NativeArray<float> toDistance)
-        {
-            float[] outside = Chamfer(solid, grid.width, grid.height, true);
-            float[] inside = Chamfer(solid, grid.width, grid.height, false);
-            for (int i = 0; i < solid.Length; i++)
-            {
-                toBlocked[i] = (byte)(solid[i] ? 1 : 0);
-                toDistance[i] = solid[i] ? -(inside[i] - 0.5f) * navCell : (outside[i] - 0.5f) * navCell;
-            }
-        }
-
-        /// <summary>Two-pass distance transform, in cells. Sources are the solid cells (or the free ones).</summary>
-        static float[] Chamfer(bool[] solid, int w, int h, bool fromSolid)
-        {
-            const float Diag = 1.41421356f;
-            float[] d = new float[w * h];
-            for (int i = 0; i < d.Length; i++) d[i] = solid[i] == fromSolid ? 0f : 1e6f;
-            for (int y = 0; y < h; y++)
-            {
-                for (int x = 0; x < w; x++)
-                {
-                    int i = y * w + x;
-                    float v = d[i];
-                    if (x > 0) v = Mathf.Min(v, d[i - 1] + 1f);
-                    if (y > 0)
-                    {
-                        v = Mathf.Min(v, d[i - w] + 1f);
-                        if (x > 0) v = Mathf.Min(v, d[i - w - 1] + Diag);
-                        if (x < w - 1) v = Mathf.Min(v, d[i - w + 1] + Diag);
-                    }
-                    d[i] = v;
-                }
-            }
-            for (int y = h - 1; y >= 0; y--)
-            {
-                for (int x = w - 1; x >= 0; x--)
-                {
-                    int i = y * w + x;
-                    float v = d[i];
-                    if (x < w - 1) v = Mathf.Min(v, d[i + 1] + 1f);
-                    if (y < h - 1)
-                    {
-                        v = Mathf.Min(v, d[i + w] + 1f);
-                        if (x < w - 1) v = Mathf.Min(v, d[i + w + 1] + Diag);
-                        if (x > 0) v = Mathf.Min(v, d[i + w - 1] + Diag);
-                    }
-                    d[i] = v;
-                }
-            }
-            return d;
-        }
-
         void Allocate()
         {
             maxCount = Mathf.Max(maxCount, 2);
-            variants = Mathf.Max(1, clothes != null ? clothes.Length : 0);
+            plainLooks = Mathf.Max(1, clothes != null ? clothes.Length : 0);
+            variants = plainLooks + 2; // and one each for bitten policemen and soldiers
             stride = maxCount + MaxThrown;
 
             posA = new NativeArray<float2>(maxCount, Allocator.Persistent);
@@ -500,8 +645,21 @@ namespace DawnOfPlay.LittleSoilders.Horde
             carSwarm = new NativeArray<int>(MaxCars, Allocator.Persistent);
             shapes = new NativeArray<HitShape>(MaxShapes, Allocator.Persistent);
 
+            stun = new NativeArray<float>(maxCount, Allocator.Persistent);
+            lift = new NativeArray<float>(maxCount, Allocator.Persistent);
+            room = new NativeArray<float>(maxCount, Allocator.Persistent);
+            pace = new NativeArray<float>(maxCount, Allocator.Persistent);
+            busy = new NativeArray<float>(maxCount, Allocator.Persistent);
+            lie = new NativeArray<float>(maxCount, Allocator.Persistent);
+            born = new NativeArray<float>(maxCount, Allocator.Persistent);
+            shove = new NativeArray<float2>(maxCount, Allocator.Persistent);
+            houses = new NativeArray<HouseShape>(MaxHouses, Allocator.Persistent);
+            onHouse = new NativeArray<int>(MaxHouses, Allocator.Persistent);
+            peak = new NativeArray<float>(MaxHouses, Allocator.Persistent);
+            for (int i = 0; i < MaxCars; i++) carSegments[i] = new float4(1e5f, 1e5f, 1e5f, 1e5f);
+
             CivilianSlots = Mathf.Clamp(civilians, 0, 1000);
-            humanSlots = CivilianSlots + (threats != null ? threats.SoldierPosts : 0);
+            humanSlots = CivilianSlots + Mathf.Clamp(maxSoldiers, 0, 100);
             int humanCapacity = Mathf.Max(1, humanSlots);
             civPosA = new NativeArray<float2>(humanCapacity, Allocator.Persistent);
             civPosB = new NativeArray<float2>(humanCapacity, Allocator.Persistent);
@@ -510,11 +668,23 @@ namespace DawnOfPlay.LittleSoilders.Horde
             civCaught = new NativeArray<byte>(humanCapacity, Allocator.Persistent);
             civKind = new NativeArray<byte>(humanCapacity, Allocator.Persistent);
             civAim = new NativeArray<float3>(humanCapacity, Allocator.Persistent);
+            civHome = new NativeArray<float2>(humanCapacity, Allocator.Persistent);
+            civHunts = new NativeArray<byte>(humanCapacity, Allocator.Persistent);
+            civFright = new NativeArray<float>(humanCapacity, Allocator.Persistent);
+            humanStats = new NativeArray<HumanStats>(HumanKinds, Allocator.Persistent);
             for (int i = 0; i < humanCapacity; i++) civKind[i] = Nobody;
-            for (int k = 0; k < 3; k++) humanMatrices[k] = new Matrix4x4[humanCapacity];
+            for (int k = 0; k < HumanKinds; k++) humanMatrices[k] = new Matrix4x4[humanCapacity];
             blobs = new NativeArray<Matrix4x4>(maxCount + humanCapacity, Allocator.Persistent);
             group = new NativeArray<byte>(maxCount, Allocator.Persistent);
             matrices = new NativeArray<Matrix4x4>(stride * variants, Allocator.Persistent);
+            acts = new NativeArray<float4>(maxCount, Allocator.Persistent);
+            figureRows = new NativeArray<float4>(stride * variants, Allocator.Persistent);
+            figureSpans = new NativeArray<float4>(5, Allocator.Persistent);
+            for (int k = 0; zombie != null && k < 5; k++) figureSpans[k] = zombie.Span((HordeMove)k);
+            humanWas = new float2[humanCapacity];
+            humanPace = new float[humanCapacity];
+            humanPhase = new float[humanCapacity];
+            humanAct = new Vector3[humanCapacity];
 
             hashWidth = Mathf.CeilToInt(worldSize.x / HashCell) + 1;
             hashHeight = Mathf.CeilToInt(worldSize.y / HashCell) + 1;
@@ -539,37 +709,92 @@ namespace DawnOfPlay.LittleSoilders.Horde
             return material;
         }
 
+        /// <summary>A character in these colours. skin multiplies what the picture shows.</summary>
+        static Material Dress(HordeActor actor, Color first, Color second, Vector4 skin)
+        {
+            Material material = new Material(actor.material) { enableInstancing = true };
+            first.a = second.a = 1f;
+            material.SetColor("_First", first);
+            material.SetColor("_Second", second);
+            material.SetVector("_Skin", skin);
+            return material;
+        }
+
+        /// <summary>The Toony Tiny characters, in the colours of the stand-ins.</summary>
+        void BuildFigures()
+        {
+            viewCamera = cameraTransform != null ? cameraTransform.GetComponent<Camera>() : null;
+            if (zombie != null)
+            {
+                Vector4 bitten = new Vector4(0.21f, 2.15f, 0.77f, 1f); // makes human skin green
+                Vector4[] skin = { Vector4.one, new Vector4(0.82f, 0.9f, 1.35f, 1f), new Vector4(1.35f, 1.04f, 0.8f, 1f) };
+                Color[] hair = { new Color(0.3f, 0.58f, 0.27f), new Color(0.24f, 0.5f, 0.34f), new Color(0.4f, 0.62f, 0.24f) };
+                figureMaterials = new Material[variants];
+                for (int v = 0; v < plainLooks; v++) figureMaterials[v] = Dress(zombie, ColorOf(clothes != null && v < clothes.Length ? clothes[v] : null, Color.gray), hair[v % 3], skin[v % 3]);
+                figureMaterials[plainLooks] = Dress(zombiePolice != null ? zombiePolice : zombie, policeColor * 0.75f, policeColor * 0.35f, zombiePolice != null ? bitten : Vector4.one);
+                figureMaterials[plainLooks + 1] = Dress(zombieArmy != null ? zombieArmy : zombie, armyColor * 0.8f, armyColor * 0.4f, zombieArmy != null ? bitten : Vector4.one);
+            }
+            if (citizens == null || citizens.Length == 0 || policeman == null || rifleman == null || bazookaman == null) return;
+            Color[] shirts = { civilianClothes, new Color(0.98f, 0.58f, 0.2f), new Color(0.98f, 0.42f, 0.5f) };
+            Color[] hairs = { new Color(0.45f, 0.28f, 0.16f), new Color(0.6f, 0.38f, 0.18f), new Color(0.62f, 0.3f, 0.18f) };
+            casts = new Cast[citizens.Length + 3];
+            for (int i = 0; i < casts.Length; i++)
+            {
+                int k = i - citizens.Length;
+                HordeActor actor = k < 0 ? citizens[i] : (k == 0 ? policeman : (k == 1 ? rifleman : bazookaman));
+                Color first = k < 0 ? shirts[i % 3] : (k == 0 ? policeColor : armyColor), second = k < 0 ? hairs[i % 3] : first * 0.35f;
+                casts[i] = new Cast { actor = actor, material = Dress(actor, first, second, Vector4.one), matrices = new Matrix4x4[Mathf.Max(1, humanSlots)], rows = new Vector4[Mathf.Max(1, humanSlots)] };
+            }
+        }
+
+        bool Figures { get { return figureMaterials != null && detail != HordeDetail.Boxes; } }
+
+        /// <summary>For measuring on a phone: the next kind of mesh.</summary>
+        public void ToggleDetail()
+        {
+            detail = (HordeDetail)(((int)detail + 1) % 5);
+        }
+
+        /// <summary>The mesh for a horde of this size.</summary>
+        Mesh Body(HordeActor actor)
+        {
+            int step = detail == HordeDetail.Auto ? bodyStep : (int)detail - 1;
+            return step == 2 && actor.tiny != null ? actor.tiny : (step >= 1 && actor.light != null ? actor.light : actor.mesh);
+        }
+
         public RenderParams Params(Material material, bool shadow)
         {
-            return new RenderParams(material)
-            {
-                worldBounds = drawBounds,
-                shadowCastingMode = shadow && realShadows ? ShadowCastingMode.On : ShadowCastingMode.Off,
-                receiveShadows = false,
-            };
+            return Params(material, shadow && realShadows ? ShadowCastingMode.On : ShadowCastingMode.Off);
+        }
+
+        public RenderParams Params(Material material, ShadowCastingMode shadows)
+        {
+            return new RenderParams(material) { worldBounds = drawBounds, shadowCastingMode = shadows, receiveShadows = false };
         }
 
         void BuildLook()
         {
             zombieMesh = HordeMeshes.Zombie();
             blobMesh = HordeMeshes.Disc(0.42f);
-            drawBounds = new Bounds(new Vector3(worldCenter.x, 3f, worldCenter.y), new Vector3(worldSize.x + 4f, 14f, worldSize.y + 4f));
+            drawBounds = new Bounds(new Vector3(worldCenter.x, 15f, worldCenter.y), new Vector3(worldSize.x + 60f, 60f, worldSize.y + 60f));
             Shader.SetGlobalVector("_HordeAmbient", RenderSettings.ambientLight.linear);
 
             Color dark = new Color(0.1f, 0.11f, 0.14f);
             zombieMaterials = new Material[variants];
             for (int v = 0; v < variants; v++)
             {
-                Color cloth = ColorOf(clothes != null && v < clothes.Length ? clothes[v] : null, Color.gray);
+                Color cloth = v < plainLooks ? ColorOf(clothes != null && v < clothes.Length ? clothes[v] : null, Color.gray) : (v == plainLooks ? policeColor : armyColor) * 0.8f;
                 Color skin = ColorOf(skins != null && skins.Length > 0 ? skins[v % skins.Length] : null, Color.green);
                 zombieMaterials[v] = Tint("Zombie " + v, cloth, skin, dark, 0f);
             }
             humanMeshes[0] = HordeMeshes.Civilian();
-            humanMeshes[1] = HordeMeshes.Soldier(false);
-            humanMeshes[2] = HordeMeshes.Soldier(true);
+            humanMeshes[1] = HordeMeshes.Policeman();
+            humanMeshes[2] = HordeMeshes.Soldier(false);
+            humanMeshes[3] = HordeMeshes.Soldier(true);
             humanMaterials[0] = Tint("Civilian", civilianClothes, civilianSkin, dark, 0f);
-            humanMaterials[1] = Tint("Gun Soldier", new Color(0.36f, 0.46f, 0.22f), civilianSkin, dark, 0f);
-            humanMaterials[2] = Tint("Bazooka Soldier", new Color(0.72f, 0.2f, 0.14f), civilianSkin, dark, 0f);
+            humanMaterials[1] = Tint("Policeman", policeColor, civilianSkin, dark, 0f);
+            humanMaterials[2] = Tint("Gun Soldier", armyColor, civilianSkin, dark, 0f);
+            humanMaterials[3] = Tint("Bazooka Soldier", bazookaColor, civilianSkin, dark, 0f);
 
             // on a phone the pipeline cuts shadows off at 50 m, closer than the camera stands behind a big horde
             UniversalRenderPipelineAsset urp = GraphicsSettings.currentRenderPipeline as UniversalRenderPipelineAsset;
@@ -592,6 +817,16 @@ namespace DawnOfPlay.LittleSoilders.Horde
             alphaBody.sharedMaterial = alphaMaterial;
             alphaBody.shadowCastingMode = realShadows ? ShadowCastingMode.On : ShadowCastingMode.Off;
             MakeDisc("Ring", alpha, 1.9f);
+            BuildFigures();
+            if (zombie != null)
+            {
+                Destroy(alphaMaterial);
+                alphaMaterial = Dress(zombie, ColorOf(alphaClothes, Color.green), ColorOf(alphaSkin, Color.green), Vector4.one);
+                alphaMaterial.SetFloat("_Glow", 0.6f);
+                body.GetComponent<MeshFilter>().sharedMesh = zombie.mesh;
+                alphaBody.sharedMaterial = alphaMaterial;
+                alphaBlock = new MaterialPropertyBlock();
+            }
 
             steeringMarker = MakeDisc("Steering Point", transform, 1.1f);
             markerA = MakeDisc("Wing Right", transform, 1.4f);
@@ -617,6 +852,9 @@ namespace DawnOfPlay.LittleSoilders.Horde
 
         // ------------------------------------------------------------------ public controls
 
+        /// <summary>How many the + button adds: big steps once the horde is big.</summary>
+        public int MoreStep { get { return stage != null ? (count < 300 ? 50 : 250) : (count < 600 ? 100 : 500); } }
+
         /// <summary>Add zombies (or take some away with a negative number). Applied at the start of the next frame.</summary>
         public void AddZombies(int amount)
         {
@@ -633,6 +871,104 @@ namespace DawnOfPlay.LittleSoilders.Horde
         public void ToggleControl()
         {
             pendingControlToggle = !pendingControlToggle;
+        }
+
+        // ------------------------------------------------------------------ what the other parts ask for
+
+        public float2 Middle { get { return new float2(Centroid.x, Centroid.z); } }
+        public bool WithEnemies { get { return withPolice || withArmy; } }
+        /// <summary>Not switched off for a test? 1 = police, 2 = rifle, 3 = bazooka.</summary>
+        public bool Allowed(int kind) { return kind == 1 ? withPolice : withArmy; }
+        public bool AllowedCar(bool truck) { return withCars && (truck ? withArmy : withPolice); }
+
+        /// <summary>The nearest place inside the map, this far from its edge.</summary>
+        public float2 InWorld(float2 p, float margin)
+        {
+            return math.clamp(p, grid.origin + margin, grid.origin + new float2(worldSize.x, worldSize.y) - margin);
+        }
+
+        /// <summary>Is a car on its way to the horde, or somebody with a gun close to it?</summary>
+        public bool InDanger { get { return (vehicles != null && vehicles.Closest < 34f) || (threats != null && threats.Closest < 7f); } }
+        /// <summary>Circle around the middle that holds everybody.</summary>
+        public float Radius { get { return hordeRadius; } }
+        public int SoldierSlots { get { return humanSlots - CivilianSlots; } }
+
+        /// <summary>Metres to the nearest wall, negative inside one.</summary>
+        public float DistanceAt(float2 p)
+        {
+            return grid.SampleDistance(distance, p).x;
+        }
+
+        public bool Sees(float2 a, float2 b, float need)
+        {
+            return HordeMath.Sees(grid, distance, a, b, need);
+        }
+
+        /// <summary>Something to climb for this frame. Returns its number for <see cref="OnHouse"/>, or -1 when there are too many.</summary>
+        public int AddHouse(HouseShape shape)
+        {
+            if (houseCount >= MaxHouses) return -1;
+            houses[houseCount] = shape;
+            return houseCount++;
+        }
+
+        public int OnHouse(int index)
+        {
+            return index >= 0 && index < MaxHouses ? onHouse[index] : 0;
+        }
+
+        /// <summary>How high up the highest zombie on it is, in metres.</summary>
+        public float PeakOn(int index)
+        {
+            return index >= 0 && index < MaxHouses ? peak[index] : 0f;
+        }
+
+        /// <summary>A place in the human arrays for one more policeman or soldier, or -1.</summary>
+        public int FreeSoldier()
+        {
+            for (int i = CivilianSlots; i < humanSlots; i++) if (civKind[i] == Nobody) return i;
+            return -1;
+        }
+
+        /// <summary>People who were in a building that fell: one after the other they come out of the ruins, as zombies.</summary>
+        public void Rise(float2 centre, float2 half, int people, byte kind)
+        {
+            for (int k = 0; k < people; k++)
+            {
+                int i = count;
+                NewZombie(centre + (random.NextFloat2() * 2f - 1f) * half * 0.9f, random.NextFloat(0f, 6.283f), split ? (count & 1) : 0, LookOf(kind));
+                if (count == i) break;
+                float wait = random.NextFloat(0.05f, 0.75f);
+                born[i] = -2.2f * wait;     // HordeMatrixJob: 2.2 per second
+                stun[i] = wait + 0.45f;     // stands still until it is all there
+                room[i] = -1.5f * wait;     // and does not push anybody before that
+            }
+            Infected += people;
+            Recount();
+        }
+
+        /// <summary>The horde jumps for joy for this many seconds.</summary>
+        public void Cheer(float seconds)
+        {
+            if (cheerAge < 0f || cheerAge > cheerFor + 1f) cheerAge = cheerFor = 0f;
+            cheerFor = Mathf.Max(cheerFor, cheerAge + seconds);
+        }
+
+        /// <summary>Slow motion for a moment, in real seconds. It glides in and out, a sudden change would look like a hitch.</summary>
+        public void Slow(float scale, float seconds)
+        {
+            if (seconds <= 0f) return;
+            slowTo = slowFor > 0f ? Mathf.Min(slowTo, scale) : scale;
+            slowFor = Mathf.Max(slowFor, seconds);
+        }
+
+        void StepSlow()
+        {
+            if (slowFor <= 0f && slowNow >= 1f) return;
+            float dt = Time.unscaledDeltaTime;
+            slowFor -= dt;
+            slowNow = slowFor > 0f ? Mathf.MoveTowards(slowNow, slowTo, dt / 0.06f) : Mathf.MoveTowards(slowNow, 1f, dt / 0.25f);
+            Time.timeScale = slowNow;
         }
 
         /// <summary>Put the horde in the next test area.</summary>
@@ -671,6 +1007,8 @@ namespace DawnOfPlay.LittleSoilders.Horde
         void Update()
         {
             scheduled = false;
+            StepSlow();
+            if (stage != null) stage.Before();
             float dt = Mathf.Min(Time.deltaTime, 1f / 30f);
             if (dt <= 0.00001f) return;
             lastDt = dt;
@@ -681,6 +1019,11 @@ namespace DawnOfPlay.LittleSoilders.Horde
             ApplyPending();
 
             HordeTuning tune = settings.ToTuning();
+            if (control == HordeControl.Group)
+            {
+                tune.follow = settings.groupFollow;
+                tune.catchUp = settings.groupCatchUp;
+            }
 
             // stick -> world, relative to where the camera looks
             Vector2 move = input != null ? input.Move : Vector2.zero;
@@ -717,10 +1060,23 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 targetB = lp;
             }
 
-            UpdateFlow(flowLayerA, targetA, tune.radius * 1.6f, flowDirty);
-            if (split) UpdateFlow(flowLayerB, targetB, tune.radius * 1.6f, flowDirty);
+            // group control: the paths lead to a place ahead of everybody, so whoever comes to a wall already knows the way round it
+            float2 goalA = targetA, goalB = targetB;
+            if (control == HordeControl.Group && math.lengthsq(wish) > 1f)
+            {
+                float2 way = math.normalize(wish);
+                float far = PackRadius(split ? Mathf.Max(countA, countB) : count) + 3f;
+                goalA = Ahead(targetA, way, far, tune.radius);
+                if (split) goalB = Ahead(targetB, way, far, tune.radius);
+            }
+            UpdateFlow(flowLayerA, goalA, tune.radius * 1.6f, flowDirty);
+            if (split) UpdateFlow(flowLayerB, goalB, tune.radius * 1.6f, flowDirty);
             flowDirty = false;
-            houseShape = house != null ? house.Shape(lp, wish, count, PackRadius(count), dt) : default(HouseShape); // HOUSE DEMO
+
+            houseCount = 0;
+            if (buildings != null) buildings.Before(lp, wish, dt);
+            if (vehicles != null) vehicles.Before();
+            if (Planning != null) Planning();
 
             JobHandle hash = new BuildHashJob
             {
@@ -728,7 +1084,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 pos = posA, cellStart = cellStart, sorted = sorted, agentCell = agentCell,
             }.Schedule();
 
-            int carCount = threats != null ? threats.CarCount : 0;
+            // hits come first: who is knocked down in this frame does not walk in this frame
+            JobHandle ready = hash;
+            shapesInJob = shapeCount;
+            if (shapesInJob > 0)
+            {
+                ready = new HitJob { shapeCount = shapesInJob, immune = LeaderIndex, shapes = shapes, pos = posA, height = heightA, seed = seed, hit = hit, stun = stun, shove = shove, calm = calm }.Schedule(count, 64, hash);
+            }
+
+            int carCount = vehicles != null ? MaxCars : 0;
             float2 margin = new float2(navCell, navCell);
             float2 boundsMin = grid.origin + margin;
             float2 boundsMax = grid.origin + new float2(worldSize.x, worldSize.y) - margin;
@@ -745,44 +1109,43 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 leaderWish = wish, leaderVel = lv, leaderIndex = LeaderIndex, time = Time.time, frame = Time.frameCount,
                 civPos = civPosA, civKind = civKind, civCount = humanSlots,
                 seed = seed, chaseTarget = chaseTarget, chaseTimer = chaseTimer,
-                cars = carSegments, carCount = carCount, carRadius = HordeThreats.CarRadius,
-                house = houseShape, heightIn = heightA, heightOut = heightB,
-                boundsMin = boundsMin, boundsMax = boundsMax,
-            }.Schedule(count, 32, hash);
+                cars = carSegments, carCount = carCount, carRadius = HordeVehicles.CarRadius,
+                houses = houses, houseCount = houseCount, heightIn = heightA, heightOut = heightB, stun = stun, shove = shove, lift = lift, room = room,
+                boundsMin = boundsMin, boundsMax = boundsMax, thrifty = (byte)(count >= thriftyFrom ? 1 : 0),
+            }.Schedule(count, 32, ready);
 
             JobHandle slots = new SlotJob { count = count, stride = stride, look = look, slot = slot, perVariant = perVariant }.Schedule();
             JobHandle draw = new HordeMatrixJob
             {
                 dt = dt, zombieSpeed = settings.zombieSpeed, smoothing = 22f, leaderIndex = LeaderIndex,
-                pos = posB, vel = velB, heading = headB, height = heightB, seed = seed, slot = slot,
+                time = Time.time, cheerAge = cheerAge, cheerFor = cheerFor, pace = pace, busy = busy, lie = lie, born = born,
+                pos = posB, vel = velB, heading = headB, height = heightB, stun = stun, seed = seed, slot = slot,
                 renderPos = renderPos, phase = phase, matrices = matrices, blobs = blobs,
+                figures = (byte)(Figures ? 1 : 0), spans = figureSpans, acts = acts, rows = figureRows,
             }.Schedule(count, 64, JobHandle.CombineDependencies(sim, slots));
 
             JobHandle people = default(JobHandle);
             if (humanSlots > 0)
             {
-                people = new CivilianJob
+                humanStats[0] = new HumanStats { flee = civilianFear, fleeShare = 1f, walk = civilianWalkSpeed, run = civilianRunSpeed };
+                if (threats != null) threats.FillStats(humanStats);
+                people = new HumanJob
                 {
-                    dt = dt, time = Time.time, frame = Time.frameCount, grid = grid, distance = distance,
+                    dt = dt, time = Time.time, frame = Time.frameCount, grid = grid, distance = distance, flow = flowLayerA.front,
                     hashOrigin = grid.origin, hashInvCell = 1f / HashCell, hashWidth = hashWidth, hashHeight = hashHeight,
                     cellStart = cellStart, sorted = sorted, zombiePos = posA, zombieCount = count,
-                    hordeMiddle = new float2(Centroid.x, Centroid.z), hordeRadius = hordeRadius,
-                    kind = civKind, posIn = civPosA, headingIn = civHeadA, posOut = civPosB, headingOut = civHeadB, caught = civCaught, aim = civAim,
-                    walkSpeed = civilianWalkSpeed, runSpeed = civilianRunSpeed, fearRadius = civilianFear, infectRadius = infectRadius,
-                    gunRange = threats != null ? threats.gunRange : 0f, bazookaRange = threats != null ? threats.bazookaRange : 0f,
-                    radius = tune.radius, boundsMin = boundsMin, boundsMax = boundsMax,
+                    hordeMiddle = Middle, hordeRadius = hordeRadius, stats = humanStats,
+                    kind = civKind, home = civHome, hunts = civHunts, posIn = civPosA, headingIn = civHeadA, posOut = civPosB, headingOut = civHeadB,
+                    caught = civCaught, aim = civAim, fright = civFright, firstSoldier = CivilianSlots, total = humanSlots,
+                    cars = carSegments, carCount = carCount, carRadius = HordeVehicles.CarRadius,
+                    infectRadius = infectRadius, radius = tune.radius, boundsMin = boundsMin, boundsMax = boundsMax,
                 }.Schedule(humanSlots, 8, hash);
             }
 
             JobHandle after = StatsJob(posB, heightB).Schedule(sim);
-            shapesInJob = shapeCount;
-            if (shapesInJob > 0)
-            {
-                after = JobHandle.CombineDependencies(after, new HitJob { shapeCount = shapesInJob, immune = LeaderIndex, shapes = shapes, pos = posB, hit = hit }.Schedule(count, 64, sim));
-            }
             if (carCount > 0)
             {
-                after = JobHandle.CombineDependencies(after, new CarSwarmJob { count = count, reach = HordeThreats.CarRadius + 1.1f, cars = carSegments, pos = posB, swarm = carSwarm }.Schedule(carCount, 1, sim));
+                after = JobHandle.CombineDependencies(after, new CarSwarmJob { count = count, reach = HordeVehicles.CarRadius + 1.1f, cars = carSegments, pos = posB, swarm = carSwarm }.Schedule(carCount, 1, sim));
             }
 
             frameHandle = JobHandle.CombineDependencies(draw, people, after);
@@ -794,12 +1157,12 @@ namespace DawnOfPlay.LittleSoilders.Horde
 
         HordeStatsJob StatsJob(NativeArray<float2> positions, NativeArray<float> heights)
         {
-            return new HordeStatsJob { count = count, focus = Focus(), near = PackRadius(count) * 2.5f + 3f, house = houseShape, pos = positions, height = heights, result = stats };
+            return new HordeStatsJob { count = count, focus = Focus(), reach = PackRadius(count) * 1.25f + 1.5f, houses = houses, houseCount = houseCount, onHouse = onHouse, peak = peak, pos = positions, height = heights, result = stats };
         }
 
         /// <summary>
         /// Keeps the path directions to a target fresh without making the frame wait: the job runs beside the game for as long
-        /// as it needs and its result is picked up when it is done. Only a jump, a split or a fallen wall waits for it.
+        /// as it needs and its result is picked up when it is done. Only a jump or a split waits for it.
         /// </summary>
         void UpdateFlow(FlowLayer f, float2 target, float clearance, bool now)
         {
@@ -812,12 +1175,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
             f.age += Time.deltaTime;
             int cell = grid.IndexOf(target);
             if (f.running || (!now && (cell == f.cell || f.age < 0.08f))) return;
+            // mostly only as far as the horde reaches. What is further away keeps its direction, and every eighth time all of it is new
+            bool whole = now || f.map != MapVersion || f.turn++ % 8 == 0;
             f.cell = cell;
+            f.map = MapVersion;
             f.age = 0f;
             f.handle = new FlowFieldJob
             {
-                grid = grid, target = target, clearance = clearance, maxCost = 1300,
-                blocked = blocked, distance = distance, cost = f.cost, flow = f.back,
+                grid = grid, target = target, clearance = clearance, maxCost = whole ? 1300 : Mathf.Min(1300, (int)(PackRadius(count) * 50f) + 300),
+                blocked = blocked, distance = distance, before = f.front, cost = f.cost, flow = f.back,
             }.Schedule();
             f.running = true;
             if (!now) return;
@@ -830,19 +1196,6 @@ namespace DawnOfPlay.LittleSoilders.Horde
         {
             f.handle.Complete();
             f.running = false;
-        }
-
-        // HOUSE DEMO
-        /// <summary>Put the house into the walk map or take it out. Only between frames, when no horde job runs.</summary>
-        public void SetHouseSolid(bool solid)
-        {
-            if (solid == houseSolid) return;
-            StopFlow(flowLayerA);
-            StopFlow(flowLayerB);
-            Swap(ref blocked, ref blockedOpen);
-            Swap(ref distance, ref distanceOpen);
-            houseSolid = solid;
-            flowDirty = true;
         }
 
         void LateUpdate()
@@ -867,13 +1220,33 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 ApplyHits();
                 Infect();
                 RespawnCivilians();
+                if (cheerAge >= 0f) cheerAge = cheerAge > cheerFor + 1.5f ? -1f : cheerAge + lastDt;
                 if (threats != null) threats.Step(lastDt);
-                if (house != null) house.Step(lastDt, (int)stats[3].x); // HOUSE DEMO
-                if (threats != null) threats.AppendCorpses(matrices, stride, drawCounts);
+                if (vehicles != null) vehicles.Step(lastDt);
+                if (buildings != null) buildings.After(lastDt);
+                if (stage != null) stage.Step(lastDt);
+                if (effects != null)
+                {
+                    effects.Step(lastDt);
+                    effects.AppendCorpses(matrices, stride, drawCounts, figureRows, Figures ? zombie.Span(HordeMove.Fall) : Vector4.zero);
+                }
                 AppendPeople();
                 watch.Stop();
                 simSmoothed = Mathf.Lerp(simSmoothed, (float)watch.Elapsed.TotalMilliseconds, 0.1f);
                 SimMilliseconds = simSmoothed;
+            }
+            else if (count <= 0)
+            {
+                // nobody left: the stage and the last dust still go on
+                for (int v = 0; v < variants; v++) drawCounts[v] = 0;
+                if (stage != null) stage.Step(Time.deltaTime);
+                if (effects != null)
+                {
+                    effects.Step(Time.deltaTime);
+                    effects.AppendCorpses(matrices, stride, drawCounts, figureRows, Figures ? zombie.Span(HordeMove.Fall) : Vector4.zero);
+                }
+                blobCount = 0;
+                AppendPeople();
             }
             Shader.SetGlobalVector("_HordeGlow", new Vector4(LeaderPosition.x, 1f, LeaderPosition.z, control == HordeControl.Leader ? 1.6f : 0f));
             Render();
@@ -896,6 +1269,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
             LeaderVelocity = new Vector3(lv.x, 0f, lv.y);
             Centroid = new Vector3(stats[0].x, 0f, stats[0].y);
             core = stats[1];
+            Core = new Vector3(core.x, 0f, core.y);
             Extent = stats[2].x * 1.7f;
             hordeRadius = stats[2].y;
 
@@ -907,8 +1281,14 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 float moving = Mathf.Clamp01(speed / 2.5f);
                 alpha.position = new Vector3(lp.x, 0f, lp.y);
                 Transform body = alpha.GetChild(0);
-                body.localPosition = new Vector3(0f, Mathf.Abs(s) * 0.1f * moving, 0f);
-                body.rotation = Quaternion.Euler(0f, headA[0] * Mathf.Rad2Deg, 0f) * Quaternion.Euler(4f + 10f * moving, 0f, s * (2f + 8f * moving));
+                bool stands = alphaBlock == null;
+                body.localPosition = new Vector3(0f, stands ? Mathf.Abs(s) * 0.1f * moving : 0f, 0f);
+                body.rotation = Quaternion.Euler(0f, headA[0] * Mathf.Rad2Deg, 0f) * (stands ? Quaternion.Euler(4f + 10f * moving, 0f, s * (2f + 8f * moving)) : Quaternion.identity);
+                if (!stands)
+                {
+                    alphaBlock.SetVector(RowsId, new Vector4(zombie.At(HordeMove.Idle, Mathf.Repeat(Time.time / 4.7f, 1f)), zombie.At(HordeMove.Run, Mathf.Repeat(alphaPhase / (2f * Mathf.PI), 1f)), moving, 0f));
+                    alphaBody.SetPropertyBlock(alphaBlock);
+                }
             }
             if (steeringMarker != null)
             {
@@ -929,21 +1309,67 @@ namespace DawnOfPlay.LittleSoilders.Horde
             for (int s = 0; s < number; s += 1023) Graphics.RenderMeshInstanced(look, mesh, 0, all, Mathf.Min(1023, number - s), first + s);
         }
 
+        MaterialPropertyBlock Block()
+        {
+            if (blocksUsed == blocks.Count) blocks.Add(new MaterialPropertyBlock());
+            return blocks[blocksUsed++];
+        }
+
+        /// <summary>Zombies of one colour: every one of them has his place and the moment he is in.</summary>
+        void DrawFigures(Material material, Mesh mesh, int first, int number)
+        {
+            for (int s = 0; s < number; s += InOneDraw)
+            {
+                int n = Mathf.Min(InOneDraw, number - s);
+                NativeArray<Vector4>.Copy(figureRows.Reinterpret<Vector4>(), first + s, rowBuffer, 0, n);
+                RenderParams look = Params(material, true);
+                look.matProps = Block();
+                look.matProps.SetVectorArray(RowsId, rowBuffer);
+                Graphics.RenderMeshInstanced(look, mesh, 0, matrices, n, first + s);
+            }
+        }
+
+        void DrawFigures(Cast c)
+        {
+            for (int s = 0; s < c.count; s += InOneDraw)
+            {
+                int n = Mathf.Min(InOneDraw, c.count - s);
+                System.Array.Copy(c.rows, s, rowBuffer, 0, n);
+                RenderParams look = Params(c.material, true);
+                look.matProps = Block();
+                look.matProps.SetVectorArray(RowsId, rowBuffer);
+                Graphics.RenderMeshInstanced(look, Body(c.actor), 0, c.matrices, n, s);
+            }
+        }
+
         /// <summary>One draw per zombie colour, one per kind of human, one for all blob shadows.</summary>
         void Render()
         {
             if (zombieMesh == null) return;
+            blocksUsed = 0;
+            // up at once, down only when it has shrunk for good
+            if (count >= (bodyStep >= 2 ? tinyFrom * 0.85f : tinyFrom)) bodyStep = 2;
+            else bodyStep = count >= (bodyStep >= 1 ? lightFrom * 0.85f : lightFrom) ? 1 : 0;
+            bool figures = Figures;
             for (int v = 0; v < variants; v++)
             {
-                if (drawCounts[v] > 0) DrawMany(Params(zombieMaterials[v], true), zombieMesh, matrices, v * stride, drawCounts[v]);
+                if (drawCounts[v] <= 0) continue;
+                if (figures) DrawFigures(figureMaterials[v], Body(v < plainLooks ? zombie : (v == plainLooks ? (zombiePolice != null ? zombiePolice : zombie) : (zombieArmy != null ? zombieArmy : zombie))), v * stride, drawCounts[v]);
+                else DrawMany(Params(zombieMaterials[v], true), zombieMesh, matrices, v * stride, drawCounts[v]);
             }
-            for (int k = 0; k < 3; k++)
+            for (int c = 0; casts != null && c < casts.Length; c++)
+            {
+                if (casts[c].count > 0) DrawFigures(casts[c]);
+            }
+            for (int k = 0; k < HumanKinds; k++)
             {
                 for (int s = 0; s < humanDraw[k]; s += 1023) Graphics.RenderMeshInstanced(Params(humanMaterials[k], true), humanMeshes[k], 0, humanMatrices[k], Mathf.Min(1023, humanDraw[k] - s), s);
             }
             if (!realShadows && blobMaterial != null && blobCount > 0) DrawMany(Params(blobMaterial, false), blobMesh, blobs, 0, blobCount);
             if (threats != null) threats.Render();
-            if (house != null) house.Render(); // HOUSE DEMO
+            if (vehicles != null) vehicles.Render();
+            if (buildings != null) buildings.Render();
+            if (effects != null) effects.Render();
         }
 
         // ------------------------------------------------------------------ changes between frames
@@ -985,26 +1411,35 @@ namespace DawnOfPlay.LittleSoilders.Horde
         }
 
         /// <summary>
-        /// Group control: the stick moves an unseen point and the horde gathers around it. The point cannot get further from
-        /// the main body than the leash, so the horde moves as one mass and nothing can run ahead of it, and it drifts back
-        /// to the middle when the stick is released, so the group stops where it stands.
+        /// Group control: the stick moves an unseen point and the horde gathers around it. In the open the horde is as fast as the
+        /// point. When walls hold up a part of it the point goes on with the rest at full speed and the others stream after it; a
+        /// soft leash slows it down when it gets too far ahead of them. It drifts back to the middle when the stick is released,
+        /// so the group stops where it stands.
         /// </summary>
         void MoveSteeringPoint(float2 wish, bool steering, float radius, float dt)
         {
-            anchorVel = math.lerp(anchorVel, wish, 1f - Mathf.Exp(-settings.leaderAccel * dt));
-            anchor += anchorVel * dt;
-            if (!steering) anchor = math.lerp(anchor, core, 1f - Mathf.Exp(-settings.groupRecenter * dt));
-
-            float leash = PackRadius(count) * settings.groupLeash + 2f;
-            if (house != null) leash += house.LeashBonus; // HOUSE DEMO: long enough to pull the horde off the house
+            float leash = PackRadius(count) * settings.groupLeash + 4f;
+            if (buildings != null) leash += buildings.LeashBonus; // long enough to pull the horde off a building
             float2 fromCore = anchor - core;
-            float away = math.length(fromCore);
+            float away = math.length(fromCore), taut = 0f;
+            if (steering && away > 0.01f) taut = math.smoothstep(leash * 0.5f, leash, away) * math.saturate(math.dot(fromCore / away, math.normalizesafe(wish)) * 1.5f);
+            anchorVel = math.lerp(anchorVel, wish * (1f - settings.groupWait * taut), 1f - Mathf.Exp(-settings.leaderAccel * dt));
+            anchor += anchorVel * dt;
+            if (!steering)
+            {
+                // back to the middle, but slowly: when the horde is strung out the last ones come up to it, not the other way round
+                float2 back = (core - anchor) * (1f - Mathf.Exp(-settings.groupRecenter * dt));
+                float step = math.length(back), most = settings.leaderSpeed * 0.3f * dt;
+                anchor += step > most ? back * (most / step) : back;
+            }
+            fromCore = anchor - core;
+            away = math.length(fromCore);
             if (away > leash) anchor = core + fromCore / away * leash;
 
             // steering into an obstacle with open ground behind it: the point goes through, the zombies find their way around
             bool touching = grid.SampleDistance(distance, anchor).x < radius + 0.2f;
             if (!touching) passing = false;
-            else if (!passing && steering && OpenGroundAhead(wish, radius)) passing = true;
+            else if (!passing && steering && (buildings == null || !buildings.StandsAt(anchor, 1.5f)) && OpenGroundAhead(wish, radius)) passing = true;
 
             for (int it = 0; it < 2 && !passing; it++)
             {
@@ -1022,6 +1457,29 @@ namespace DawnOfPlay.LittleSoilders.Horde
             anchor = math.clamp(anchor, grid.origin + margin, grid.origin + new float2(worldSize.x, worldSize.y) - margin);
         }
 
+        /// <summary>
+        /// The free place this far ahead, or the last one before something too thick to go round, a building or the edge of the map.
+        /// </summary>
+        float2 Ahead(float2 from, float2 way, float far, float radius)
+        {
+            float2 best = from;
+            float thick = 0f;
+            for (float d = 1f; d <= far + settings.groupPassThrough; d += 0.5f)
+            {
+                float2 p = from + way * d;
+                if (grid.SampleDistance(distance, p).x > radius + 0.3f)
+                {
+                    best = p;
+                    thick = 0f;
+                    if (d >= far) break;
+                    continue;
+                }
+                thick += 0.5f;
+                if (thick > settings.groupPassThrough || (buildings != null && buildings.StandsAt(p, 0.5f))) break;
+            }
+            return best;
+        }
+
         bool OpenGroundAhead(float2 wish, float radius)
         {
             if (settings.groupPassThrough <= 0f || math.lengthsq(wish) < 0.01f) return false;
@@ -1035,15 +1493,20 @@ namespace DawnOfPlay.LittleSoilders.Horde
 
         // ------------------------------------------------------------------ civilians
 
-        public void SetHuman(int at, byte kind, float2 p, float facing)
+        /// <summary>Put somebody on the map. hunts: goes after the horde by himself instead of keeping his place.</summary>
+        public void SetHuman(int at, byte kind, float2 p, float facing, bool hunts = false)
         {
             civPosA[at] = p;
             civHeadA[at] = facing;
             civAim[at] = default(float3);
             civCaught[at] = 0;
             civKind[at] = kind;
+            civHome[at] = p;
+            civHunts[at] = (byte)(hunts ? 1 : 0);
+            civFright[at] = 0f;
         }
 
+        public bool HumanRuns(int at) { return civFright[at] > 0f; }
         public byte HumanKind(int at) { return civKind[at]; }
         public float3 HumanAim(int at) { return civAim[at]; }
         public float2 HumanPosition(int at) { return civPosA[at]; }
@@ -1058,6 +1521,11 @@ namespace DawnOfPlay.LittleSoilders.Horde
             for (int attempt = 0; attempt < 30; attempt++)
             {
                 float2 p = grid.origin + random.NextFloat2() * size;
+                if (gatherings != null && gatherings.childCount > 0 && attempt < 20 && random.NextFloat() < gathered)
+                {
+                    Vector3 spot = gatherings.GetChild(random.NextInt(0, gatherings.childCount)).position;
+                    p = new float2(spot.x, spot.z) + random.NextFloat2Direction() * (Mathf.Sqrt(random.NextFloat()) * 5.5f);
+                }
                 if (distance[grid.IndexOf(p)] < 1f || math.distance(p, awayFrom) < minDistance) continue;
                 SetHuman(free, 0, p, random.NextFloat(0f, 6.283f));
                 civCount++;
@@ -1073,7 +1541,8 @@ namespace DawnOfPlay.LittleSoilders.Horde
             {
                 if (civCaught[i] == 0 || civKind[i] == Nobody) continue;
                 float2 p = civPosA[i];
-                NewZombie(p, civHeadA[i], split && math.distancesq(p, targetB) < math.distancesq(p, targetA) ? 1 : 0);
+                NewZombie(p, civHeadA[i], split && math.distancesq(p, targetB) < math.distancesq(p, targetA) ? 1 : 0, LookOf(civKind[i]));
+                if (effects != null) effects.Bite(p);
                 civKind[i] = Nobody;
                 civCaught[i] = 0;
                 if (i < CivilianSlots) civCount--;
@@ -1088,23 +1557,63 @@ namespace DawnOfPlay.LittleSoilders.Horde
             if (!civilianRespawn || civCount >= CivilianSlots) return;
             civRespawnTimer -= lastDt;
             if (civRespawnTimer > 0f) return;
-            civRespawnTimer = 0.4f;
-            AddCivilian(Focus(), 24f);
+            civRespawnTimer = civilianEvery;
+            AddCivilian(Focus(), civilianDistance);
         }
 
         void AppendPeople()
         {
-            for (int k = 0; k < 3; k++) humanDraw[k] = 0;
+            for (int k = 0; k < HumanKinds; k++) humanDraw[k] = 0;
+            for (int c = 0; casts != null && c < casts.Length; c++) casts[c].count = 0;
+            bool figures = casts != null && detail != HordeDetail.Boxes;
+            if (viewCamera != null) GeometryUtility.CalculateFrustumPlanes(viewCamera, view);
             for (int i = 0; i < humanSlots; i++)
             {
                 int k = civKind[i];
                 if (k == Nobody) continue;
                 float2 p = civPosA[i];
+                if (viewCamera != null && !InView(new Vector3(p.x, 0.7f, p.y)))
+                {
+                    humanWas[i] = p;
+                    continue;
+                }
                 float half = civHeadA[i] * 0.5f;
                 Quaternion turn = new Quaternion(0f, Mathf.Sin(half), 0f, Mathf.Cos(half));
-                humanMatrices[k][humanDraw[k]++] = Matrix4x4.TRS(new Vector3(p.x, 0f, p.y), turn, Vector3.one);
+                if (figures) AppendFigure(i, k, p, turn);
+                else humanMatrices[k][humanDraw[k]++] = Matrix4x4.TRS(new Vector3(p.x, 0f, p.y), turn, Vector3.one);
                 blobs[blobCount++] = Matrix4x4.Translate(new Vector3(p.x, 0.03f, p.y));
             }
+        }
+
+        /// <summary>With some room: the camera moves after this.</summary>
+        bool InView(Vector3 p)
+        {
+            for (int i = 0; i < 6; i++) if (view[i].GetDistanceToPoint(p) < -3f) return false;
+            return true;
+        }
+
+        /// <summary>One of the people: stands, walks, runs or shoots, and glides from one into the other.</summary>
+        void AppendFigure(int i, int kind, float2 p, Quaternion turn)
+        {
+            Cast c = casts[kind == 0 ? i % citizens.Length : citizens.Length + kind - 1];
+            float dt = Mathf.Max(lastDt, 0.0001f), fast = math.distance(p, humanWas[i]) / dt;
+            humanWas[i] = p;
+            if (fast > 12f) fast = 0f; // was put here just now
+            float pace = humanPace[i] = Mathf.Lerp(humanPace[i], fast, 1f - Mathf.Exp(-10f * dt));
+            humanPhase[i] = Mathf.Repeat(humanPhase[i] + dt * (0.55f + pace * 0.3f), 1f);
+            Vector3 a = humanAct[i]; // x = now, y = before, z = how far from one to the other
+            float next = kind != 0 && civAim[i].z > 0.5f ? 3f : (pace > (a.x == 2f ? 2.3f : 2.9f) ? 2f : (pace > (a.x == 1f ? 0.25f : 0.5f) ? 1f : 0f));
+            a.z = Mathf.Min(a.z + dt * 7f, 1f);
+            if (next != a.x && a.z >= 1f) a = new Vector3(next, a.x, 0f);
+            humanAct[i] = a;
+            c.rows[c.count] = new Vector4(PersonRow(c.actor, (HordeMove)(int)a.y, i), PersonRow(c.actor, (HordeMove)(int)a.x, i), Mathf.SmoothStep(0f, 1f, a.z), 0f);
+            c.matrices[c.count++] = Matrix4x4.TRS(new Vector3(p.x, 0f, p.y), turn, Vector3.one);
+        }
+
+        float PersonRow(HordeActor actor, HordeMove move, int i)
+        {
+            Vector4 span = actor.Span(move);
+            return span.x + span.y * (move == HordeMove.Walk || move == HordeMove.Run ? humanPhase[i] : Mathf.Repeat(Time.time / span.z + i * 0.37f, 1f));
         }
 
         void SwitchControl()
@@ -1171,7 +1680,13 @@ namespace DawnOfPlay.LittleSoilders.Horde
             return around;
         }
 
-        void NewZombie(float2 p, float facing, int wing)
+        /// <summary>Colour of the zombie this human turns into: policemen and soldiers keep their uniform. -1 = any.</summary>
+        int LookOf(byte kind)
+        {
+            return kind == 0 || kind == Nobody ? -1 : (kind == 1 ? plainLooks : plainLooks + 1);
+        }
+
+        void NewZombie(float2 p, float facing, int wing, int uniform = -1)
         {
             if (count >= maxCount) return;
             int i = count++;
@@ -1186,7 +1701,12 @@ namespace DawnOfPlay.LittleSoilders.Horde
             chaseTimer[i] = 0f;
             chaseTarget[i] = -1;
             seed[i] = random.NextInt(0, 100000);
-            look[i] = (byte)random.NextInt(0, variants);
+            look[i] = (byte)(uniform >= 0 ? uniform : random.NextInt(0, plainLooks));
+            stun[i] = 0f;
+            shove[i] = float2.zero;
+            lift[i] = pace[i] = busy[i] = lie[i] = 0f;
+            acts[i] = new float4(0f, 0f, 1f, 0f);
+            room[i] = born[i] = 1f;
             group[i] = (byte)wing;
         }
 
@@ -1204,6 +1724,15 @@ namespace DawnOfPlay.LittleSoilders.Horde
             chaseTarget[to] = chaseTarget[from];
             seed[to] = seed[from];
             look[to] = look[from];
+            stun[to] = stun[from];
+            shove[to] = shove[from];
+            lift[to] = lift[from];
+            room[to] = room[from];
+            pace[to] = pace[from];
+            busy[to] = busy[from];
+            lie[to] = lie[from];
+            acts[to] = acts[from];
+            born[to] = born[from];
             group[to] = group[from];
         }
 
@@ -1224,8 +1753,12 @@ namespace DawnOfPlay.LittleSoilders.Horde
                 heightA[i] = 0f;
                 calm[i] = 0f;
                 chaseTimer[i] = 0f;
+                stun[i] = 0f;
+                shove[i] = float2.zero;
+                lift[i] = busy[i] = lie[i] = 0f;
+                born[i] = 1f;
             }
-            if (house != null) house.Restore(); // HOUSE DEMO
+            if (buildings != null) buildings.RestoreAll();
             flowDirty = true;
             Jumps++;
         }
@@ -1250,7 +1783,7 @@ namespace DawnOfPlay.LittleSoilders.Horde
         {
             if (count <= (control == HordeControl.Leader ? 1 : 0))
             {
-                if (targetCount <= 1) return; // somebody asked for a horde this small
+                if (!comeBack || targetCount <= 1) return; // the end, or somebody asked for a horde this small
                 wipeTimer += dt;
                 if (wipeTimer < 1.5f) return;
                 wipeTimer = 0f;
@@ -1290,10 +1823,14 @@ namespace DawnOfPlay.LittleSoilders.Horde
             {
                 int s = hit[i];
                 if (s == 0) continue;
-                threats.OnKill(posA[i], headA[i], look[i], HordeMatrixJob.SizeOf(seed[i]), shapes[s - 1], shapeOwner[s - 1]);
+                if (effects != null) effects.Body(posA[i], headA[i], look[i], HordeMatrixJob.SizeOf(seed[i]), shapes[s - 1]);
+                if (vehicles != null) vehicles.OnKill(shapeOwner[s - 1]);
                 int last = --count;
                 if (i != last) CopyZombie(last, i);
                 Lost++;
+                if (shapes[s - 1].plough != 0) LostToCars++;
+                else if (shapes[s - 1].knockRadius > 0f) LostToBlasts++;
+                else LostToGuns++;
                 any = true;
             }
             shapeCount = 0;

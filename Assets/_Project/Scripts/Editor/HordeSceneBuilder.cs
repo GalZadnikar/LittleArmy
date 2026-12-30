@@ -1,25 +1,24 @@
+using System.Collections.Generic;
 using System.IO;
 using DawnOfPlay.LittleSoilders.Horde;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
+using Kit = DawnOfPlay.LittleSoilders.HordeEditor.HordeSceneKit;
 
 namespace DawnOfPlay.LittleSoilders.HordeEditor
 {
     /// <summary>
-    /// Builds the zombie horde test scene from nothing: ground, simple obstacles (fountain, pillars, a narrow alley, a big block,
-    /// parked cars, a chicane, a funnel, a slanted wall), the horde, camera, HUD and the demo path.
-    /// Tools > Zombie Horde > Rebuild Prototype Scene. Rebuilding throws away hand edits to that scene.
+    /// Builds the zombie horde test scene from nothing: the obstacle map (fountain, pillars, a narrow alley, a big block, parked
+    /// cars, a chicane, a funnel, a slanted wall) and north of it one yard for each thing to test: cars, guns, bazookas, all of
+    /// them, and buildings. Tools > Zombie Horde > Rebuild Prototype Scene. Rebuilding throws away hand edits to that scene.
     /// </summary>
     public static class HordeSceneBuilder
     {
         public const string ScenePath = "Assets/_Project/Scenes/ZombieHorde.unity";
-        const string MaterialFolder = "Assets/_Project/Art/Materials/Horde";
-        const string TextureFolder = "Assets/_Project/Art/Textures/Horde";
         const float World = 96f;
-        const float Depth = 240f;   // the old map (96) + two rows of test areas (96) + the house (48)
+        const float Depth = 240f;   // the obstacle map (96) + two rows of test yards (96) + the buildings (48)
         const float CentreZ = 72f;
 
         [MenuItem("Tools/Zombie Horde/Rebuild Prototype Scene")]
@@ -40,173 +39,117 @@ namespace DawnOfPlay.LittleSoilders.HordeEditor
 
         public static void Build()
         {
-            EnsureFolder(MaterialFolder);
-            EnsureFolder(TextureFolder);
-            Scene scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-
-            // ---- look of the world
-            RenderSettings.ambientMode = AmbientMode.Flat;
-            RenderSettings.ambientLight = new Color(0.34f, 0.36f, 0.5f);
-            RenderSettings.fog = false;
-
-            GameObject sun = new GameObject("Moonlight");
-            Light light = sun.AddComponent<Light>();
-            light.type = LightType.Directional;
-            light.color = new Color(0.78f, 0.84f, 1f);
-            light.intensity = 1.15f;
-            light.shadows = LightShadows.Soft;
-            light.shadowStrength = 0.75f;
-            sun.transform.rotation = Quaternion.Euler(52f, -38f, 0f);
-
-            Material groundMaterial = Mat("M_Horde_Ground", new Color(0.2f, 0.23f, 0.33f), 0.05f);
-            groundMaterial.SetTexture("_BaseMap", GroundTexture());
-            groundMaterial.SetTextureScale("_BaseMap", new Vector2(World / 4f, Depth / 4f));
-            GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-            ground.name = "Ground";
-            ground.transform.position = new Vector3(0f, 0f, CentreZ);
-            ground.transform.localScale = new Vector3(World / 10f, 1f, Depth / 10f);
-            ground.GetComponent<MeshRenderer>().sharedMaterial = groundMaterial;
-            ground.isStatic = true;
+            Scene scene = Kit.Begin(new Vector2(0f, CentreZ), new Vector2(World, Depth));
+            Material brick = Kit.Brick, slate = Kit.Slate, concrete = Kit.Concrete, pillar = Kit.Pillar;
 
             // ---- obstacles: every collider under this object is baked into the walk grid
-            Material brick = Mat("M_Horde_Brick", new Color(0.5f, 0.24f, 0.24f));
-            Material slate = Mat("M_Horde_Slate", new Color(0.27f, 0.3f, 0.42f));
-            Material concrete = Mat("M_Horde_Concrete", new Color(0.52f, 0.55f, 0.62f));
-            Material stone = Mat("M_Horde_Stone", new Color(0.66f, 0.7f, 0.76f));
-            Material water = Mat("M_Horde_Water", new Color(0.25f, 0.7f, 0.95f), 0.8f, false, new Color(0.1f, 0.5f, 0.8f));
-            Material carBlue = Mat("M_Horde_Car_Blue", new Color(0.2f, 0.36f, 0.85f), 0.5f);
-            Material carYellow = Mat("M_Horde_Car_Yellow", new Color(0.92f, 0.76f, 0.2f), 0.5f);
-            Material carWhite = Mat("M_Horde_Car_White", new Color(0.88f, 0.9f, 0.92f), 0.5f);
-            Material pillar = Mat("M_Horde_Pillar", new Color(0.8f, 0.74f, 0.62f));
-
             Transform obstacles = new GameObject("Obstacles").transform;
             float edge = World * 0.5f;
-            Box(obstacles, "Edge North", 0f, CentreZ + Depth * 0.5f + 0.5f, World + 2f, 1f, 2f, 0f, slate);
-            Box(obstacles, "Edge South", 0f, -edge - 0.5f, World + 2f, 1f, 2f, 0f, slate);
-            Box(obstacles, "Edge East", edge + 0.5f, CentreZ, 1f, Depth, 2f, 0f, slate);
-            Box(obstacles, "Edge West", -edge - 0.5f, CentreZ, 1f, Depth, 2f, 0f, slate);
+            Kit.Box(obstacles, "Edge North", 0f, CentreZ + Depth * 0.5f + 0.5f, World + 2f, 1f, 2f, 0f, slate);
+            Kit.Box(obstacles, "Edge South", 0f, -edge - 0.5f, World + 2f, 1f, 2f, 0f, slate);
+            Kit.Box(obstacles, "Edge East", edge + 0.5f, CentreZ, 1f, Depth, 2f, 0f, slate);
+            Kit.Box(obstacles, "Edge West", -edge - 0.5f, CentreZ, 1f, Depth, 2f, 0f, slate);
 
             // fountain right in front of the start: the horde has to part around it
-            Cylinder(obstacles, "Fountain", 0f, -20f, 3.2f, 0.9f, stone);
-            Cylinder(obstacles, "Fountain Core", 0f, -20f, 0.9f, 2.4f, stone);
-            GameObject pool = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            pool.name = "Fountain Water";
-            Object.DestroyImmediate(pool.GetComponent<Collider>());
-            pool.transform.SetParent(obstacles, false);
-            pool.transform.position = new Vector3(0f, 0.93f, -20f);
-            pool.transform.localScale = new Vector3(5.6f, 0.02f, 5.6f);
-            pool.GetComponent<MeshRenderer>().sharedMaterial = water;
+            Kit.Fountain(obstacles, 0f, -20f, 3.2f);
 
             // comb of pillars
-            for (int i = 0; i < 6; i++) Cylinder(obstacles, "Pillar " + (i + 1), -10f + i * 4f, -9f, 0.55f, 3.2f, pillar);
+            for (int i = 0; i < 6; i++) Kit.Cylinder(obstacles, "Pillar " + (i + 1), -10f + i * 4f, -9f, 0.55f, 3.2f, pillar);
 
             // two buildings with a 3 m alley between them, then a block to flow around
-            Box(obstacles, "Building West", -9.5f, 8f, 16f, 16f, 4f, 0f, brick);
-            Box(obstacles, "Building East", 9.5f, 8f, 16f, 16f, 4f, 0f, slate);
-            Box(obstacles, "Block", 0f, 30f, 14f, 10f, 4.5f, 0f, brick);
+            Kit.Box(obstacles, "Building West", -9.5f, 8f, 16f, 16f, 4f, 0f, brick);
+            Kit.Box(obstacles, "Building East", 9.5f, 8f, 16f, 16f, 4f, 0f, slate);
+            Kit.Box(obstacles, "Block", 0f, 30f, 14f, 10f, 4.5f, 0f, brick);
 
             // parked cars, east
-            Box(obstacles, "Car 1", 26f, -26f, 2.2f, 4.6f, 1.5f, 20f, carBlue);
-            Box(obstacles, "Car 2", 31f, -18f, 2.2f, 4.6f, 1.5f, -35f, carYellow);
-            Box(obstacles, "Car 3", 24f, -10f, 2.2f, 4.6f, 1.5f, 80f, carWhite);
-            Box(obstacles, "Car 4", 33f, -4f, 2.2f, 4.6f, 1.5f, 10f, carBlue);
-            Box(obstacles, "Car 5", 27f, 4f, 2.2f, 4.6f, 1.5f, -60f, carYellow);
-            Box(obstacles, "Car 6", 35f, 12f, 2.2f, 4.6f, 1.5f, 30f, carWhite);
-            Box(obstacles, "Car 7", 25f, 16f, 2.2f, 4.6f, 1.5f, 5f, carBlue);
+            float[,] cars = { { 26f, -26f, 20f }, { 31f, -18f, -35f }, { 24f, -10f, 80f }, { 33f, -4f, 10f }, { 27f, 4f, -60f }, { 35f, 12f, 30f }, { 25f, 16f, 5f } };
+            for (int i = 0; i < cars.GetLength(0); i++) Kit.Box(obstacles, "Car " + (i + 1), cars[i, 0], cars[i, 1], 2.2f, 4.6f, 1.5f, cars[i, 2], Kit.Paint(i));
 
             // chicane, west
-            Box(obstacles, "Chicane 1", -36f, -22f, 22f, 1.5f, 3f, 0f, concrete);
-            Box(obstacles, "Chicane 2", -28f, -12f, 22f, 1.5f, 3f, 0f, concrete);
-            Box(obstacles, "Chicane 3", -36f, -2f, 22f, 1.5f, 3f, 0f, concrete);
+            Kit.Box(obstacles, "Chicane 1", -36f, -22f, 22f, 1.5f, 3f, 0f, concrete);
+            Kit.Box(obstacles, "Chicane 2", -28f, -12f, 22f, 1.5f, 3f, 0f, concrete);
+            Kit.Box(obstacles, "Chicane 3", -36f, -2f, 22f, 1.5f, 3f, 0f, concrete);
 
             // funnel, north-west: wide mouth to the south, 3.6 m gap at the top
-            Box(obstacles, "Funnel West", -37.5f, 29f, 14f, 1.5f, 3f, -35f, concrete);
-            Box(obstacles, "Funnel East", -22.5f, 29f, 14f, 1.5f, 3f, 35f, concrete);
+            Kit.Box(obstacles, "Funnel West", -37.5f, 29f, 14f, 1.5f, 3f, -35f, concrete);
+            Kit.Box(obstacles, "Funnel East", -22.5f, 29f, 14f, 1.5f, 3f, 35f, concrete);
 
             // slanted wall, north-east
-            Box(obstacles, "Slanted Wall", 30f, 30f, 18f, 1.5f, 3f, 45f, concrete);
+            Kit.Box(obstacles, "Slanted Wall", 30f, 30f, 18f, 1.5f, 3f, 45f, concrete);
 
-            // ---- test areas north of the map, walls between them with 10 m gates
+            // ---- test yards north of the map, walls between them with 10 m gates
             foreach (float z in new[] { 48f, 96f })
             {
-                Box(obstacles, "Wall", -38.5f, z, 19f, 1.5f, 2.5f, 0f, concrete);
-                Box(obstacles, "Wall", 0f, z, 38f, 1.5f, 2.5f, 0f, concrete);
-                Box(obstacles, "Wall", 38.5f, z, 19f, 1.5f, 2.5f, 0f, concrete);
+                Kit.Box(obstacles, "Wall", -38.5f, z, 19f, 1.5f, 2.5f, 0f, concrete);
+                Kit.Box(obstacles, "Wall", 0f, z, 38f, 1.5f, 2.5f, 0f, concrete);
+                Kit.Box(obstacles, "Wall", 38.5f, z, 19f, 1.5f, 2.5f, 0f, concrete);
             }
             foreach (float z in new[] { 72f, 120f })
             {
-                Box(obstacles, "Wall", 0f, z - 14.5f, 1.5f, 19f, 2.5f, 0f, concrete);
-                Box(obstacles, "Wall", 0f, z + 14.5f, 1.5f, 19f, 2.5f, 0f, concrete);
+                Kit.Box(obstacles, "Wall", 0f, z - 14.5f, 1.5f, 19f, 2.5f, 0f, concrete);
+                Kit.Box(obstacles, "Wall", 0f, z + 14.5f, 1.5f, 19f, 2.5f, 0f, concrete);
             }
-            Material road = Mat("M_Horde_Road", new Color(0.13f, 0.14f, 0.2f), 0f);
             Transform posts = new GameObject("Threat Posts").transform;
             Transform areaRoot = new GameObject("Test Areas").transform;
-
             Transform areaMap = Area(areaRoot, "MAP", 0f, -34f, null);
-            Transform areaCars = Area(areaRoot, "CARS", -24f, 49f, new float[,] { { -24f, 58f }, { -37f, 66f }, { -36f, 80f }, { -24f, 86f }, { -11f, 78f }, { -12f, 62f } });
-            CarLoop(posts, road, -24f, 71f, 13f, 14f, 4);
-            Box(obstacles, "Block", -24f, 71f, 9f, 9f, 3.5f, 0f, brick);
 
-            Transform areaGuns = Area(areaRoot, "GUNS", 24f, 49f, new float[,] { { 24f, 62f }, { 35f, 74f }, { 24f, 83f }, { 13f, 74f } });
-            for (int i = 0; i < 6; i++) Post(posts, PostKind.Gunner, 11.5f + i * 5f, 90f, 180f);
-            Post(posts, PostKind.Gunner, 6f, 78f, 120f);
-            Post(posts, PostKind.Gunner, 42f, 78f, 240f);
-            Post(posts, PostKind.Gunner, 6f, 70f, 90f);
-            Post(posts, PostKind.Gunner, 42f, 70f, 270f);
-            for (int i = 0; i < 5; i++) Box(obstacles, "Crate", 14f + i * 5f, 89f, 1.6f, 1.2f, 1f, 0f, pillar);
+            // two police cars and a truck, open ground to dodge on
+            Transform areaCars = Area(areaRoot, "CARS", -24f, 52f, new float[,] { { -24f, 62f }, { -34f, 68f }, { -34f, 78f }, { -24f, 82f }, { -14f, 78f }, { -14f, 66f } });
+            HordeRoads ring = Ring(posts, "Roads Cars", -24f, 72f, 19f, 19f);
+            Car(posts, PostKind.PoliceCar, ring, 5);
+            Car(posts, PostKind.PoliceCar, ring, 3);
+            Car(posts, PostKind.Truck, ring, 4);
 
-            Transform areaRockets = Area(areaRoot, "BAZOOKA", -24f, 97f, new float[,] { { -24f, 110f }, { -13f, 122f }, { -24f, 130f }, { -35f, 122f } });
-            for (int i = 0; i < 4; i++) Post(posts, PostKind.Bazooka, -33f + i * 6f, 138f, 180f);
-            Post(posts, PostKind.Bazooka, -43f, 126f, 120f);
-            Post(posts, PostKind.Bazooka, -5f, 126f, 240f);
-            for (int i = 0; i < 3; i++) Box(obstacles, "Crate", -30f + i * 6f, 137f, 1.6f, 1.2f, 1f, 0f, pillar);
+            // policemen on the left, rifles on the right: to compare how far they reach
+            Transform areaGuns = Area(areaRoot, "GUNS", 24f, 50f, new float[,] { { 24f, 58f }, { 14f, 68f }, { 12f, 80f }, { 24f, 72f }, { 36f, 80f }, { 34f, 66f } });
+            for (int i = 0; i < 4; i++) Post(posts, PostKind.Police, 8f + i * 4f, i % 2 == 0 ? 86f : 88.5f, 180f);
+            for (int i = 0; i < 4; i++) Post(posts, PostKind.Rifle, 29f + i * 4f, i % 2 == 0 ? 86f : 88.5f, 180f);
+            for (int i = 0; i < 4; i++) Kit.Box(obstacles, "Crate", 11f + i * 8.5f, 82f, 1.8f, 1.2f, 1f, 0f, pillar);
 
-            Transform areaAll = Area(areaRoot, "ALL", 24f, 97f, new float[,] { { 24f, 108f }, { 35f, 116f }, { 24f, 128f }, { 13f, 116f } });
-            CarLoop(posts, road, 24f, 117f, 14f, 12f, 3);
-            for (int i = 0; i < 5; i++) Post(posts, PostKind.Gunner, 12f + i * 6f, 138f, 180f);
-            for (int i = 0; i < 4; i++) Post(posts, PostKind.Bazooka, 15f + i * 6f, 140.5f, 180f);
-            for (int i = 0; i < 4; i++) Post(posts, PostKind.Gunner, i % 2 == 0 ? 18f : 30f, i < 2 ? 113f : 121f, 180f);
-            Box(obstacles, "Block", 24f, 117f, 6f, 4f, 2.5f, 0f, brick);
+            Transform areaRockets = Area(areaRoot, "BAZOOKA", -24f, 98f, new float[,] { { -24f, 108f }, { -14f, 118f }, { -24f, 126f }, { -34f, 118f } });
+            Post(posts, PostKind.Bazooka, -35f, 126f, 170f);
+            Post(posts, PostKind.Bazooka, -26f, 128f, 180f);
+            Post(posts, PostKind.Bazooka, -18f, 128f, 180f);
+            Post(posts, PostKind.Bazooka, -9f, 126f, 190f);
+            for (int i = 0; i < 3; i++) Kit.Box(obstacles, "Crate", -31f + i * 8f, 121f, 1.8f, 1.2f, 1f, 0f, pillar);
 
-            // HOUSE DEMO: an empty yard with one house in it. Its gate is in the far corner, out of sight of the bazookas
-            Box(obstacles, "Wall", 4f, 144f, 88f, 1.5f, 2.5f, 0f, concrete);
-            Transform areaHouse = Area(areaRoot, "HOUSE", 14f, 151f, new float[,] { { 10f, 153f }, { 3f, 156f }, { 0f, 161f } });
-            areaHouse.Find("Path").GetChild(2).name = "P3 House";
-            GameObject houseObject = new GameObject("House (demo)");
-            houseObject.transform.position = new Vector3(0f, 0f, 168f);
-            BoxCollider footprint = houseObject.AddComponent<BoxCollider>();
-            footprint.center = new Vector3(0f, 1.6f, 0f);
-            footprint.size = new Vector3(13f, 3.2f, 10f);
-            HordeHouse house = houseObject.AddComponent<HordeHouse>();
-            house.footprint = footprint;
+            // one of everything, few enough to follow with the eye
+            Transform areaAll = Area(areaRoot, "ALL", 24f, 98f, new float[,] { { 24f, 108f }, { 34f, 116f }, { 24f, 126f }, { 14f, 116f } });
+            HordeRoads all = Ring(posts, "Roads All", 24f, 116f, 17f, 15f);
+            Car(posts, PostKind.PoliceCar, all, 5);
+            Post(posts, PostKind.Police, 11f, 121f, 160f);
+            Post(posts, PostKind.Police, 14f, 124f, 170f);
+            Post(posts, PostKind.Rifle, 31f, 127f, 185f);
+            Post(posts, PostKind.Rifle, 35f, 126f, 190f);
+            Post(posts, PostKind.Rifle, 38.5f, 124f, 200f);
+            Post(posts, PostKind.Bazooka, 20f, 128f, 180f);
+            Post(posts, PostKind.Bazooka, 26f, 128f, 180f);
 
-            // ---- zombies
-            Material[] clothes =
-            {
-                Mat("M_Zombie_Purple", new Color(0.5f, 0.36f, 0.8f), 0.1f, true),
-                Mat("M_Zombie_Teal", new Color(0.2f, 0.52f, 0.64f), 0.1f, true),
-                Mat("M_Zombie_Orange", new Color(0.93f, 0.52f, 0.2f), 0.1f, true),
-                Mat("M_Zombie_White", new Color(0.86f, 0.86f, 0.82f), 0.1f, true),
-                Mat("M_Zombie_Slate", new Color(0.22f, 0.24f, 0.34f), 0.1f, true),
-                Mat("M_Zombie_Pink", new Color(0.85f, 0.34f, 0.58f), 0.1f, true),
-            };
-            Material[] skins =
-            {
-                Mat("M_Zombie_Skin_A", new Color(0.46f, 0.78f, 0.56f), 0.1f, true),
-                Mat("M_Zombie_Skin_B", new Color(0.36f, 0.68f, 0.62f), 0.1f, true),
-                Mat("M_Zombie_Skin_C", new Color(0.62f, 0.82f, 0.5f), 0.1f, true),
-            };
-            Material alphaClothes = Mat("M_Zombie_Alpha_Clothes", new Color(0.1f, 0.35f, 0.16f), 0.2f, false, new Color(0.02f, 0.25f, 0.06f));
-            Material alphaSkin = Mat("M_Zombie_Alpha_Skin", new Color(0.4f, 1f, 0.5f), 0.2f, false, new Color(0.25f, 1.4f, 0.4f));
-            Material marker = Mat("M_Horde_Marker", new Color(0.3f, 1f, 0.45f), 0f, false, null, true);
+            // buildings: one this horde can take, one that is just possible, one that is too big for 300. The gate is in the far
+            // corner, out of sight of the bazookas
+            Kit.Box(obstacles, "Wall", 4f, 144f, 88f, 1.5f, 2.5f, 0f, concrete);
+            Transform areaHouses = Area(areaRoot, "BUILDINGS", -14f, 149f, new float[,] { { -14f, 156f }, { -14f, 160.6f }, { 8f, 157f }, { 8f, 161.6f }, { 31f, 157f }, { 31f, 162.6f } });
+            foreach (int i in new[] { 1, 3, 5 }) areaHouses.Find("Path").GetChild(i).name = "P" + (i + 1) + " House";
+            Transform buildings = new GameObject("Buildings").transform;
+            Kit.Building(buildings, "HOUSE", -14f, 167f, new Vector3(13f, 3.2f, 10f), 2.4f, 1, 100, 12, 4.8f, new Color(0.86f, 0.8f, 0.66f), new Color(0.13f, 0.12f, 0.16f), new Color(0.66f, 0.31f, 0.21f));
+            Kit.Building(buildings, "FLATS", 8f, 169f, new Vector3(14f, 9.6f, 12f), 0f, 3, 250, 30, 5f, new Color(0.6f, 0.44f, 0.4f), new Color(0.95f, 0.78f, 0.42f), new Color(0.3f, 0.3f, 0.36f));
+            Kit.Building(buildings, "TOWER", 31f, 170f, new Vector3(12f, 19.2f, 12f), 0f, 6, 450, 40, 6f, new Color(0.44f, 0.5f, 0.62f), new Color(0.98f, 0.84f, 0.5f), new Color(0.26f, 0.28f, 0.34f));
 
-            GameObject hordeObject = new GameObject("Horde");
-            Transform spawn = new GameObject("Spawn").transform;
-            spawn.SetParent(hordeObject.transform, false);
-            spawn.position = new Vector3(0f, 0f, -34f);
+            // ---- the horde
+            HordeManager horde = Kit.Rig(new Vector2(0f, CentreZ), new Vector2(World, Depth), new Vector3(0f, 0f, -34f), obstacles, posts, buildings);
+            horde.buildings.rebuildAfter = 10f;
+            horde.areas = new[] { areaMap, areaCars, areaGuns, areaRockets, areaAll, areaHouses };
+            horde.input.demoPath = MapPath(areaMap);
 
-            Transform path = new GameObject("Demo Path").transform;
-            path.SetParent(hordeObject.transform, false);
+            AssetDatabase.SaveAssets();
+            EditorSceneManager.SaveScene(scene, ScenePath);
+            Debug.Log("Zombie horde scene built: " + ScenePath);
+        }
+
+        static Transform MapPath(Transform area)
+        {
+            Transform path = new GameObject("Path").transform;
+            path.SetParent(area, false);
             float[,] points =
             {
                 { -5.5f, -21f }, { 0f, -13.5f }, { 0f, -2f }, { 0f, 19f }, { 0f, 22f }, { 11.5f, 23f }, { 11.5f, 38f }, { 0f, 41f },
@@ -221,59 +164,8 @@ namespace DawnOfPlay.LittleSoilders.HordeEditor
                 p.SetParent(path, false);
                 p.position = new Vector3(points[i, 0], 0f, points[i, 1]);
             }
-
-            path.SetParent(areaMap, false);
-            path.name = "Path";
-
-            GameObject cameraObject = new GameObject("Main Camera");
-            cameraObject.tag = "MainCamera";
-            Camera camera = cameraObject.AddComponent<Camera>();
-            camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = new Color(0.05f, 0.06f, 0.11f);
-            camera.fieldOfView = 34f;
-            camera.nearClipPlane = 1f;
-            camera.farClipPlane = 220f;
-            camera.allowHDR = false; // nothing here is brighter than white, and a phone saves the bigger buffer
-            cameraObject.AddComponent<AudioListener>();
-            HordeCamera hordeCamera = cameraObject.AddComponent<HordeCamera>();
-            cameraObject.transform.rotation = Quaternion.Euler(57f, 0f, 0f);
-            cameraObject.transform.position = new Vector3(0f, 0f, -34f) - cameraObject.transform.forward * 42f;
-
-            HordeManager horde = hordeObject.AddComponent<HordeManager>();
-            HordeInput input = hordeObject.AddComponent<HordeInput>();
-            HordeHud hud = hordeObject.AddComponent<HordeHud>();
-            horde.worldSize = new Vector2(World, Depth);
-            horde.worldCenter = new Vector2(0f, CentreZ);
-            horde.crowdMaterial = CrowdMaterial();
-            horde.blobMaterial = Mat("M_Horde_Blob", new Color(0.09f, 0.1f, 0.16f), 0f, true, null, true);
-            horde.areas = new[] { areaMap, areaCars, areaGuns, areaRockets, areaAll, areaHouse };
-            horde.control = HordeControl.Group;
-            HordeThreats threats = hordeObject.AddComponent<HordeThreats>();
-            threats.postsRoot = posts;
-            horde.threats = threats;
-            horde.house = house; // HOUSE DEMO
-            horde.obstaclesRoot = obstacles;
-            horde.spawnPoint = spawn;
-            horde.clothes = clothes;
-            horde.skins = skins;
-            horde.alphaClothes = alphaClothes;
-            horde.alphaSkin = alphaSkin;
-            horde.markerMaterial = marker;
-            horde.input = input;
-            horde.cameraTransform = cameraObject.transform;
-            input.horde = horde;
-            input.hud = hud;
-            input.demoPath = path;
-            hud.horde = horde;
-            hud.input = input;
-            hordeCamera.horde = horde;
-
-            AssetDatabase.SaveAssets();
-            EditorSceneManager.SaveScene(scene, ScenePath);
-            Debug.Log("Zombie horde scene built: " + ScenePath);
+            return path;
         }
-
-        // ------------------------------------------------------------------ pieces
 
         static Transform Area(Transform root, string name, float x, float z, float[,] points)
         {
@@ -304,145 +196,31 @@ namespace DawnOfPlay.LittleSoilders.HordeEditor
             return post;
         }
 
-        /// <summary>A ring road (a rectangle with cut corners) and some cars spread along it.</summary>
-        static void CarLoop(Transform root, Material road, float x, float z, float halfX, float halfZ, int cars)
+        /// <summary>A car that lives on these roads and starts at this point of them.</summary>
+        static void Car(Transform root, PostKind kind, HordeRoads roads, int point)
         {
-            Transform route = new GameObject("Car Route").transform;
-            route.SetParent(root, false);
-            const float Cut = 5f;
-            float[,] ring =
+            Vector3 p = roads.points[point].position;
+            Post(root, kind, p.x, p.z, 180f).roads = roads;
+        }
+
+        /// <summary>A road all around the yard, with a cross in the middle. 0..7 = the ring, 8 = the middle.</summary>
+        static HordeRoads Ring(Transform root, string name, float x, float z, float halfX, float halfZ)
+        {
+            List<Vector2> points = new List<Vector2>
             {
-                { -halfX + Cut, -halfZ }, { halfX - Cut, -halfZ }, { halfX, -halfZ + Cut }, { halfX, halfZ - Cut },
-                { halfX - Cut, halfZ }, { -halfX + Cut, halfZ }, { -halfX, halfZ - Cut }, { -halfX, -halfZ + Cut },
+                new Vector2(x, z - halfZ), new Vector2(x + halfX, z - halfZ), new Vector2(x + halfX, z), new Vector2(x + halfX, z + halfZ),
+                new Vector2(x, z + halfZ), new Vector2(x - halfX, z + halfZ), new Vector2(x - halfX, z), new Vector2(x - halfX, z - halfZ), new Vector2(x, z),
             };
-            for (int i = 0; i < 8; i++)
+            List<Vector2Int> links = new List<Vector2Int>();
+            for (int i = 0; i < 8; i++) links.Add(new Vector2Int(i, (i + 1) % 8));
+            for (int i = 0; i < 8; i += 2) links.Add(new Vector2Int(i, 8));
+            Material road = Kit.Road;
+            for (int side = -1; side <= 1; side += 2)
             {
-                Transform p = new GameObject("R" + (i + 1)).transform;
-                p.SetParent(route, false);
-                p.position = new Vector3(x + ring[i, 0], 0f, z + ring[i, 1]);
+                Kit.Strip(root, "Road", x, z + side * halfZ, halfX * 2f + 4.4f, 4.4f, 0.007f, road);
+                Kit.Strip(root, "Road", x + side * halfX, z, 4.4f, halfZ * 2f + 4.4f, 0.004f, road);
             }
-            for (int i = 0; i < 4; i++)
-            {
-                bool wide = i < 2;
-                float side = i % 2 == 0 ? -1f : 1f;
-                GameObject strip = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                strip.name = "Road";
-                Object.DestroyImmediate(strip.GetComponent<Collider>());
-                strip.transform.SetParent(root, false);
-                strip.transform.position = new Vector3(x + (wide ? 0f : side * halfX), 0.004f + (wide ? 0.003f : 0f), z + (wide ? side * halfZ : 0f));
-                strip.transform.localScale = wide ? new Vector3(halfX * 2f + 4.4f, 0.01f, 4.4f) : new Vector3(4.4f, 0.01f, halfZ * 2f + 4.4f);
-                strip.GetComponent<MeshRenderer>().sharedMaterial = road;
-                strip.isStatic = true;
-            }
-            for (int i = 0; i < cars; i++)
-            {
-                int start = i * 8 / cars;
-                HordePost post = Post(root, PostKind.Car, x + ring[start, 0], z + ring[start, 1], 0f);
-                post.route = route;
-                post.startPoint = start;
-            }
-        }
-
-        static Material CrowdMaterial()
-        {
-            string path = MaterialFolder + "/M_Horde_Crowd.mat";
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            if (material == null)
-            {
-                material = new Material(Shader.Find("LittleSoilders/HordeCrowd"));
-                AssetDatabase.CreateAsset(material, path);
-            }
-            material.enableInstancing = true;
-            EditorUtility.SetDirty(material);
-            return material;
-        }
-
-        static void Box(Transform parent, string name, float x, float z, float sizeX, float sizeZ, float height, float turn, Material material)
-        {
-            GameObject box = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            box.name = name;
-            box.transform.SetParent(parent, false);
-            box.transform.position = new Vector3(x, height * 0.5f, z);
-            box.transform.rotation = Quaternion.Euler(0f, turn, 0f);
-            box.transform.localScale = new Vector3(sizeX, height, sizeZ);
-            box.GetComponent<MeshRenderer>().sharedMaterial = material;
-            box.isStatic = true;
-        }
-
-        static void Cylinder(Transform parent, string name, float x, float z, float radius, float height, Material material)
-        {
-            GameObject cylinder = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
-            cylinder.name = name;
-            cylinder.transform.SetParent(parent, false);
-            cylinder.transform.position = new Vector3(x, height * 0.5f, z);
-            cylinder.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
-            cylinder.GetComponent<MeshRenderer>().sharedMaterial = material;
-            cylinder.isStatic = true;
-        }
-
-        static Material Mat(string name, Color color, float smoothness = 0.15f, bool instanced = false, Color? emission = null, bool unlit = false)
-        {
-            string path = MaterialFolder + "/" + name + ".mat";
-            Material material = AssetDatabase.LoadAssetAtPath<Material>(path);
-            // Simple Lit: these are plain colours, and the ground fills the whole screen of a phone
-            Shader shader = Shader.Find(unlit ? "Universal Render Pipeline/Unlit" : "Universal Render Pipeline/Simple Lit");
-            if (material == null)
-            {
-                material = new Material(shader);
-                AssetDatabase.CreateAsset(material, path);
-            }
-            if (material.shader != shader) material.shader = shader;
-            material.SetColor("_BaseColor", color);
-            if (!unlit) material.SetFloat("_Smoothness", smoothness);
-            if (!unlit)
-            {
-                material.SetFloat("_SpecularHighlights", 0f);
-                material.SetColor("_SpecColor", Color.black);
-                material.DisableKeyword("_SPECULAR_COLOR");
-            }
-            material.enableInstancing = instanced;
-            if (emission.HasValue)
-            {
-                material.EnableKeyword("_EMISSION");
-                material.SetColor("_EmissionColor", emission.Value);
-                material.globalIlluminationFlags = MaterialGlobalIlluminationFlags.None;
-            }
-            EditorUtility.SetDirty(material);
-            return material;
-        }
-
-        /// <summary>Paving grid, so movement over the ground is easy to read.</summary>
-        static Texture2D GroundTexture()
-        {
-            string path = TextureFolder + "/T_Horde_Ground.png";
-            if (!File.Exists(path))
-            {
-                const int Size = 256;
-                Texture2D texture = new Texture2D(Size, Size, TextureFormat.RGBA32, false);
-                for (int y = 0; y < Size; y++)
-                {
-                    for (int x = 0; x < Size; x++)
-                    {
-                        bool line = x < 3 || y < 3 || x >= Size - 3 || y >= Size - 3;
-                        bool half = Mathf.Abs(x - Size / 2) < 1 || Mathf.Abs(y - Size / 2) < 1;
-                        float v = line ? 0.72f : (half ? 0.9f : 1f);
-                        texture.SetPixel(x, y, new Color(v, v, v, 1f));
-                    }
-                }
-                texture.Apply();
-                File.WriteAllBytes(path, texture.EncodeToPNG());
-                Object.DestroyImmediate(texture);
-                AssetDatabase.ImportAsset(path);
-            }
-            return AssetDatabase.LoadAssetAtPath<Texture2D>(path);
-        }
-
-        static void EnsureFolder(string folder)
-        {
-            if (AssetDatabase.IsValidFolder(folder)) return;
-            string parent = Path.GetDirectoryName(folder).Replace("\\", "/");
-            EnsureFolder(parent);
-            AssetDatabase.CreateFolder(parent, Path.GetFileName(folder));
+            return Kit.Roads(root, name, points, links, 3, 5);
         }
     }
 }
